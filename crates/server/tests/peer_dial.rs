@@ -67,6 +67,7 @@ async fn a_tls_handshake_that_never_completes_times_out() {
     params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     let key = rcgen::KeyPair::generate().unwrap();
     let ca = params.self_signed(&key).unwrap();
+    fastetcd_server::tls::ensure_provider();
     let tls = tonic::transport::ClientTlsConfig::new()
         .ca_certificate(tonic::transport::Certificate::from_pem(ca.pem()))
         .domain_name("localhost");

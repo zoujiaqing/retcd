@@ -42,6 +42,7 @@ bcrypt = "0.15"
 bincode.workspace = true
 argon2.workspace = true
 rand.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rustls-pemfile = "2.2"
 # The Common Name of a client certificate is its etcd user under
 # `--client-cert-auth` (#20).

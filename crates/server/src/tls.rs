@@ -46,6 +46,14 @@ fn read(path: &Path, flag: &str) -> anyhow::Result<Vec<u8>> {
     std::fs::read(path).map_err(|e| anyhow::anyhow!("{flag} {}: {e}", path.display()))
 }
 
+/// msgtrans and tonic can jointly enable both rustls backends. Respect a
+/// preinstalled provider, otherwise select the same backend as msgtrans.
+pub fn ensure_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
 impl TlsFiles {
     /// Whether this port serves TLS at all.
     pub fn enabled(&self) -> bool {
@@ -111,6 +119,7 @@ impl TlsFiles {
 
     /// The server side of this port, or `None` for plaintext.
     pub fn server_config(&self, port: Port) -> anyhow::Result<Option<ServerTlsConfig>> {
+        ensure_provider();
         self.validate(port)?;
         let Some(identity) = self.identity(port)? else {
             return Ok(None);
@@ -133,6 +142,7 @@ impl TlsFiles {
     /// How this member dials the other members' peer ports, or `None`
     /// for plaintext. Only meaningful for [`Port::Peer`].
     pub fn peer_client_config(&self) -> anyhow::Result<Option<ClientTlsConfig>> {
+        ensure_provider();
         self.validate(Port::Peer)?;
         let Some(identity) = self.identity(Port::Peer)? else {
             return Ok(None);
