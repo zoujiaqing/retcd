@@ -21,4 +21,10 @@
     ./gradlew -Pnetonstream.local=false :neton-retcd:linkDebugTestMacosArm64
     python3 tools/ci/retcd-interop.py ../retcd/target/debug/retcd neton-retcd/build/bin/macosArm64/debugTest/test.kexe
 
-参见 [协议](SPEC.md)、[验收](TODO.md) 和 [来源](NOTICE)。继承的 fastetcd 二进制用于上游 gRPC 对照测试。原有 deploy、test、tests 和历史报告仅用于兼容性研究，不可作为 retcd 发行或性能证据。镜像仅打包 retcd，使用共享网络命名空间的本地客户端访问。
+参见 [协议](SPEC.md)、[验收](TODO.md) 和 [来源](NOTICE)。客户端仅开放 msgtrans。上游对照请使用独立的 glennswest/fastetcd 仓库。
+
+## 远程访问
+
+先在可信回环环境中初始化用户、权限并启用鉴权，再以原数据目录和 existing 模式重启。指定 --client-addr、--cert-file 和 --key-file。证书 SAN 必须包含客户端访问的 IP 或 DNS 名，私钥仅供服务进程读取。缺少证书或鉴权时拒绝非回环监听。客户端用 withRetcdTls 指定信任根和已签发的短期令牌。服务端证书验证与用户授权独立，客户端链路不提供双向证书验证。监控保持回环，跨主机节点链路另配 peer TLS。
+
+互通脚本需要支持 req -addext 的 OpenSSL，默认在回环上验证 TLS。Linux CI 通过 NETON_RETCD_TLS_HOST 选择临时运行器的非回环 IPv4。三节点测试在同一主机启动三个独立进程，故障注入仅终止测试进程。

@@ -10,7 +10,8 @@ use std::time::Duration;
 mod spawned;
 
 use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+mod native_client;
+use native_client::KvClient;
 use fastetcd_storage::mvcc::MvccStore;
 use fastetcd_storage::redb_engine::RedbEngine;
 
@@ -29,7 +30,7 @@ fn args<'a>(dir: &'a std::path::Path, extra: &'a [&'a str]) -> Vec<&'a OsStr> {
 }
 
 /// A client once the member serves a linearizable read.
-async fn serving(member: &spawned::Spawned) -> KvClient<tonic::transport::Channel> {
+async fn serving(member: &spawned::Spawned) -> KvClient {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
         if let Ok(mut kv) = KvClient::connect(member.client_url()).await {
@@ -69,7 +70,7 @@ async fn upgrade_backup_keeps_every_write(checkpointed_first: bool) {
 
     // 0. A first write, checkpointed into the data file (100 ms default).
     if checkpointed_first {
-        let mut member = spawned::spawn_fastetcd(&args(data.path(), &[])).await;
+        let mut member = spawned::spawn_retcd(&args(data.path(), &[])).await;
         let mut kv = serving(&member).await;
         kv.put(pb::PutRequest { key: b"k-base".to_vec(), value: b"v".to_vec(), ..Default::default() })
             .await
@@ -87,7 +88,7 @@ async fn upgrade_backup_keeps_every_write(checkpointed_first: bool) {
 
     // 1. Acknowledged puts, then a kill before any checkpoint.
     let last = {
-        let mut member = spawned::spawn_fastetcd(&args(data.path(), &NO_CHECKPOINT)).await;
+        let mut member = spawned::spawn_retcd(&args(data.path(), &NO_CHECKPOINT)).await;
         let mut kv = serving(&member).await;
         let mut last = 0;
         for i in 0..KEYS {
@@ -115,7 +116,7 @@ async fn upgrade_backup_keeps_every_write(checkpointed_first: bool) {
     {
         let dir = backups.path().to_str().unwrap();
         let extra = ["--upgrade-backup", "true", "--upgrade-backup-dir", dir];
-        let mut member = spawned::spawn_fastetcd(&args(data.path(), &extra)).await;
+        let mut member = spawned::spawn_retcd(&args(data.path(), &extra)).await;
         serving(&member).await;
         member.child.kill().await.unwrap();
     }
@@ -128,7 +129,7 @@ async fn upgrade_backup_keeps_every_write(checkpointed_first: bool) {
     let name = backup.file_name().unwrap().to_string_lossy().into_owned();
 
     // 4. Restore it into a new data directory and read every key.
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_fastetcd"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_retcd"))
         .arg("--data-dir")
         .arg(restored.path())
         .arg("restore")
@@ -137,7 +138,7 @@ async fn upgrade_backup_keeps_every_write(checkpointed_first: bool) {
         .unwrap();
     assert!(out.status.success(), "restore: {}", String::from_utf8_lossy(&out.stderr));
     let printed = String::from_utf8_lossy(&out.stdout).into_owned();
-    let member = spawned::spawn_fastetcd(&args(restored.path(), &[])).await;
+    let member = spawned::spawn_retcd(&args(restored.path(), &[])).await;
     let mut kv = serving(&member).await;
     let got = kv
         .range(pb::RangeRequest { key: b"k".to_vec(), range_end: b"l".to_vec(), ..Default::default() })

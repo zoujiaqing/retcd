@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+mod native_client;
+use native_client::KvClient;
 
 async fn port() -> u16 {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -20,10 +21,10 @@ async fn start(
 ) -> (tokio::process::Child, String, std::path::PathBuf) {
     let (cp, pp) = (port().await, port().await);
     let log = dir.join("fastetcd.log");
-    let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_fastetcd"));
+    let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_retcd"));
     cmd.arg("--data-dir")
         .arg(dir.join("data"))
-        .args(["--listen-client-urls", &format!("http://127.0.0.1:{cp}")])
+        .args(["--client-addr", &format!("127.0.0.1:{cp}")])
         .args(["--listen-peer-urls", &format!("http://127.0.0.1:{pp}")])
         .args(["--listen-metrics-url", ""])
         .args(extra)
@@ -56,7 +57,7 @@ fn put(n: usize) -> pb::PutRequest {
 async fn max_request_bytes_refuses_a_larger_write_as_etcd_does() {
     let dir = tempfile::tempdir().unwrap();
     let (mut child, ep, _) = start(dir.path(), &["--max-request-bytes", "2048"], &[]).await;
-    let mut kv = KvClient::connect(ep).await.unwrap().max_encoding_message_size(8 << 20);
+    let mut kv = KvClient::connect(ep).await.unwrap();
     kv.put(put(1024)).await.expect("a write under the limit");
     let err = kv.put(put(4096)).await.expect_err("a write over the limit");
     assert_eq!(
@@ -66,7 +67,7 @@ async fn max_request_bytes_refuses_a_larger_write_as_etcd_does() {
     );
     // A message past the limit + 512 KiB is refused by gRPC itself.
     let err = kv.put(put(1 << 20)).await.expect_err("a message over the receive limit");
-    assert_eq!(err.code(), tonic::Code::OutOfRange, "{err:?}");
+    assert_eq!(err.code(), tonic::Code::ResourceExhausted, "{err:?}");
     child.kill().await.ok();
 }
 
@@ -75,7 +76,7 @@ async fn without_max_request_bytes_a_large_write_still_works() {
     let dir = tempfile::tempdir().unwrap();
     let (mut child, ep, _) = start(dir.path(), &[], &[]).await;
     let mut kv = KvClient::connect(ep).await.unwrap();
-    kv.put(put(2 << 20)).await.expect("2 MiB: under the 4 MiB receive limit, as before");
+    kv.put(put(512 << 10)).await.expect("512 KiB under the JSON wire cap");
     child.kill().await.ok();
 }
 
@@ -93,7 +94,7 @@ async fn log_level_sets_the_level_and_rust_log_wins() {
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(!text.contains(" INFO ") && !text.contains("DEBUG"), "RUST_LOG=warn wins:\n{text}");
 
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_fastetcd"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_retcd"))
         .args(["--log-level", "loud"])
         .output()
         .unwrap();

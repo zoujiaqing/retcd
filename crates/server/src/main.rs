@@ -7,21 +7,13 @@ use openraft::{Config, Raft};
 use tokio::sync::RwLock;
 use tonic::transport::Server;
 
-use fastetcd_proto::etcdserverpb::auth_server::AuthServer;
-use fastetcd_proto::etcdserverpb::cluster_server::ClusterServer;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_proto::etcdserverpb::lease_server::LeaseServer;
-use fastetcd_proto::etcdserverpb::maintenance_server::MaintenanceServer;
-use fastetcd_proto::etcdserverpb::watch_server::WatchServer;
 use fastetcd_proto::fastetcd_raft::raft_peer_server::RaftPeerServer;
 use fastetcd_raft::wal_log_store::WalLogStore;
 use fastetcd_raft::network::{GrpcNetworkFactory, RaftPeerService};
 use fastetcd_server::tls::{check_peer_url_schemes, Port, TlsFiles};
 use fastetcd_raft::types::{NodeId, TypeConfig};
 use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_proto::fastetcd_admin::fastetcd_admin_server::FastetcdAdminServer;
 use fastetcd_server::auth::{AuthInterceptor, AuthService};
-use fastetcd_server::auth_sync::AdminService;
 use fastetcd_server::cluster::ClusterService;
 use fastetcd_server::kv::KvService;
 use fastetcd_server::lease::LeaseService;
@@ -39,25 +31,24 @@ use fastetcd_storage::mvcc::MvccStore;
 /// Boolean flags take values as etcd's (Go's flag package) do (#53):
 /// `--flag` alone is true and `--flag=true` / `--flag=false` set it.
 /// `--flag false` is accepted too, as upstream 1.8-1.14 accepted it
-/// for `--enable-grpc-gateway`. Their env vars take true/false, 1/0,
 /// yes/no, on/off.
 #[derive(Debug, Parser)]
 // A flag given twice takes its last value, as etcd's Go flags do: etcd's
 // own e2e and robustness harnesses pass `--initial-cluster-token` and
 // `--snapshot-count` twice (#195).
-#[command(name = env!("CARGO_BIN_NAME"), version, about = "Raft-backed MVCC store", args_override_self = true)]
+#[command(name = env!("CARGO_BIN_NAME"), version, about = "retcd — OpenRaft MVCC store with msgtrans clients", long_about = None, args_override_self = true)]
 struct Args {
     #[command(subcommand)]
     command: Option<Command>,
 
-    #[arg(long, env = "FASTETCD_NAME", default_value = "default")]
+    #[arg(long, default_value = "default")]
     name: String,
 
     /// Numeric node ID. When omitted: derived from `--name` with
     /// `--initial-cluster-state new`; with `existing`, the id `member add`
     /// gave this member's advertised peer URL (no raft state yet), or the
     /// id its own raft membership has at that URL (#232).
-    #[arg(long, env = "FASTETCD_NODE_ID")]
+    #[arg(long)]
     node_id: Option<u64>,
 
     /// Cluster id reported in every response header. Clients pin it to
@@ -67,25 +58,15 @@ struct Args {
     /// setting this flag later replaces it (upstream #17). Never 0.
     #[arg(
         long,
-        env = "FASTETCD_CLUSTER_ID",
         value_parser = clap::value_parser!(u64).range(1..)
     )]
     cluster_id: Option<u64>,
 
-    #[arg(long, env = "FASTETCD_DATA_DIR", default_value = "default.fastetcd")]
+    #[arg(long, default_value = "default.retcd")]
     data_dir: PathBuf,
 
-    /// Comma-separated list of client gRPC URLs (KV / Watch /
-    /// Lease / Cluster / Maintenance). Matches etcd's
-    /// `--listen-client-urls`. retcd binds to the first entry;
-    /// the rest are accepted for compatibility. Defaults to
-    /// `http://127.0.0.1:2379`.
-    #[arg(
-        long = "listen-client-urls",
-        alias = "listen-client-url",
-        env = "FASTETCD_LISTEN_CLIENT_URLS",
-        default_value = "http://127.0.0.1:2379"
-    )]
+    /// msgtrans TCP socket. Non-loopback requires TLS and existing authentication.
+    #[arg(long = "client-addr", value_name = "IP:PORT", default_value = "127.0.0.1:2379")]
     listen_client_urls: String,
 
     /// Comma-separated list of peer Raft URLs. Matches etcd's
@@ -94,7 +75,6 @@ struct Args {
     #[arg(
         long = "listen-peer-urls",
         alias = "listen-peer-url",
-        env = "FASTETCD_LISTEN_PEER_URLS",
         default_value = "http://127.0.0.1:2380"
     )]
     listen_peer_urls: String,
@@ -102,23 +82,23 @@ struct Args {
     /// This member's peer URLs: its raft address and the peer URLs
     /// `MemberList` reports. Defaults to `--listen-peer-urls`. Other
     /// members dial the URL their own `--initial-cluster` gives for it.
-    #[arg(long = "initial-advertise-peer-urls", env = "FASTETCD_INITIAL_ADVERTISE_PEER_URLS")]
+    #[arg(long = "initial-advertise-peer-urls")]
     initial_advertise_peer_urls: Option<String>,
 
     /// This member's client URLs, as `MemberList` reports them.
     /// Defaults to `--listen-client-urls`.
-    #[arg(long = "advertise-client-urls", env = "FASTETCD_ADVERTISE_CLIENT_URLS")]
+    #[arg(long = "advertise-client-urls")]
     advertise_client_urls: Option<String>,
 
     /// Initial cluster membership, in etcd's `name=URL[,name=URL]`
     /// format. Each URL must be reachable from this node. Empty
     /// means single-node bootstrap (cluster of one).
-    #[arg(long, env = "FASTETCD_INITIAL_CLUSTER", default_value = "")]
+    #[arg(long, default_value = "")]
     initial_cluster: String,
 
     /// `new` to bootstrap a fresh cluster; `existing` to join one
     /// that's already initialized (skip `raft.initialize`).
-    #[arg(long, env = "FASTETCD_INITIAL_CLUSTER_STATE", default_value = "new")]
+    #[arg(long, default_value = "new")]
     initial_cluster_state: String,
 
     /// Recovery: rebuild raft membership as a single-node cluster of
@@ -128,7 +108,6 @@ struct Args {
     /// one surviving member, then re-add the others with `member add`.
     #[arg(
         long,
-        env = "FASTETCD_FORCE_NEW_CLUSTER",
         default_value_t = false,
         num_args = 0..=1,
         default_missing_value = "true",
@@ -145,7 +124,6 @@ struct Args {
     /// `--space-high-water-percent` (upstream #163).
     #[arg(
         long,
-        env = "FASTETCD_UPGRADE_BACKUP",
         default_value_t = true,
         num_args = 0..=1,
         default_missing_value = "true",
@@ -156,73 +134,50 @@ struct Args {
 
     /// Where startup safety backups are written. Defaults to
     /// `<data-dir>/backups`.
-    #[arg(long, env = "FASTETCD_UPGRADE_BACKUP_DIR")]
+    #[arg(long)]
     upgrade_backup_dir: Option<PathBuf>,
 
     /// How many upgrade safety backups to keep. Each is a full copy of
     /// the database on the same volume the database has to keep running
     /// on, so they are rolled off oldest-first before a new one is
     /// written.
-    #[arg(long, env = "FASTETCD_UPGRADE_BACKUP_RETAIN", default_value_t = 2)]
+    #[arg(long, default_value_t = 2)]
     upgrade_backup_retain: usize,
 
     /// Cluster token, as etcd's. On a new store, and without
     /// `--cluster-id`, the cluster id is derived from it (FNV-1a-64,
     /// masked to 63 bits), so give each deployment its own token and
     /// every member of one deployment the same one.
-    #[arg(long = "initial-cluster-token", env = "FASTETCD_INITIAL_CLUSTER_TOKEN")]
+    #[arg(long = "initial-cluster-token")]
     initial_cluster_token: Option<String>,
 
-    /// PEM-encoded server certificate for client gRPC.
-    #[arg(long, env = "FASTETCD_CERT_FILE")]
+    /// PEM-encoded msgtrans server certificate chain.
+    #[arg(long)]
     cert_file: Option<PathBuf>,
 
     /// PEM-encoded private key matching `--cert-file`.
-    #[arg(long, env = "FASTETCD_KEY_FILE")]
+    #[arg(long)]
     key_file: Option<PathBuf>,
 
-    /// PEM-encoded CA bundle used to verify client certs.
-    /// Required when `--client-cert-auth` is set.
-    #[arg(long, env = "FASTETCD_TRUSTED_CA_FILE")]
-    trusted_ca_file: Option<PathBuf>,
-
-    /// Require clients to present a TLS certificate signed by
-    /// `--trusted-ca-file`.
-    #[arg(
-        long,
-        env = "FASTETCD_CLIENT_CERT_AUTH",
-        default_value_t = false,
-        num_args = 0..=1,
-        default_missing_value = "true",
-        value_parser = clap::builder::BoolishValueParser::new(),
-        action = clap::ArgAction::Set
-    )]
-    client_cert_auth: bool,
-
-    /// PEM-encoded certificate for the raft peer port. Independent of
-    /// `--cert-file`, as in etcd: unset, the peer port is plaintext.
-    /// Also presented as the client certificate when dialling other
-    /// members. Requires `--peer-key-file` and `--peer-trusted-ca-file`,
-    /// and every peer URL to be `https://`.
-    #[arg(long, env = "FASTETCD_PEER_CERT_FILE")]
+    /// Peer TLS certificate.
+    #[arg(long)]
     peer_cert_file: Option<PathBuf>,
 
     /// PEM-encoded private key matching `--peer-cert-file`.
-    #[arg(long, env = "FASTETCD_PEER_KEY_FILE")]
+    #[arg(long)]
     peer_key_file: Option<PathBuf>,
 
     /// PEM CA bundle the other members' peer certificates are verified
     /// against, both those they serve and (with
     /// `--peer-client-cert-auth`) those they dial in with. Usually a
     /// narrower CA than `--trusted-ca-file`.
-    #[arg(long, env = "FASTETCD_PEER_TRUSTED_CA_FILE")]
+    #[arg(long)]
     peer_trusted_ca_file: Option<PathBuf>,
 
     /// Refuse any caller on the peer port that does not present a
     /// certificate signed by `--peer-trusted-ca-file`.
     #[arg(
         long,
-        env = "FASTETCD_PEER_CLIENT_CERT_AUTH",
         default_value_t = false,
         num_args = 0..=1,
         default_missing_value = "true",
@@ -231,26 +186,11 @@ struct Args {
     )]
     peer_client_cert_auth: bool,
 
-    /// Serve etcd's v3 JSON gateway (`POST /v3/...`) on the client
-    /// port, as etcd does (#28). `--enable-grpc-gateway=false` turns it
-    /// off; gRPC and `/health` are unaffected.
-    #[arg(
-        long,
-        env = "FASTETCD_ENABLE_GRPC_GATEWAY",
-        default_value_t = true,
-        num_args = 0..=1,
-        default_missing_value = "true",
-        value_parser = clap::builder::BoolishValueParser::new(),
-        action = clap::ArgAction::Set
-    )]
-    enable_grpc_gateway: bool,
-
     /// Address to serve Prometheus `/metrics` on, with `/health`,
     /// `/livez` and `/readyz` (plain HTTP, as etcd's metrics URLs).
     /// Empty disables.
     #[arg(
         long,
-        env = "FASTETCD_LISTEN_METRICS_URL",
         default_value = "127.0.0.1:2381"
     )]
     listen_metrics_url: String,
@@ -264,7 +204,7 @@ struct Args {
     //
     /// Time between a leader's heartbeats, in milliseconds (etcd's
     /// `--heartbeat-interval`).
-    #[arg(long, env = "FASTETCD_HEARTBEAT_INTERVAL", default_value_t = 250)]
+    #[arg(long, default_value_t = 250)]
     heartbeat_interval: u64,
 
     /// How long a follower waits without hearing from the leader before
@@ -274,7 +214,7 @@ struct Args {
     /// (#103), so on a disk whose fsync can stall, set it above the
     /// longest stall (`fastetcd_wal_fsync_max_seconds`). At least twice
     /// `--heartbeat-interval`, at most 50 s.
-    #[arg(long, env = "FASTETCD_ELECTION_TIMEOUT", default_value_t = 1000)]
+    #[arg(long, default_value_t = 1000)]
     election_timeout: u64,
 
     /// How long the leader waits for one AppendEntries to be sent,
@@ -283,14 +223,14 @@ struct Args {
     /// whose fsync takes longer never catches up while writes continue,
     /// so set it above the followers' slowest ordinary fsync. Default:
     /// `--election-timeout`. At least `--heartbeat-interval`.
-    #[arg(long, env = "FASTETCD_REPLICATION_TIMEOUT")]
+    #[arg(long)]
     replication_timeout: Option<u64>,
 
     /// Seconds an auth token lives after its last use on this member
     /// (etcd's `--auth-token-ttl`, upstream #46). A use renews it; an
     /// expired one is refused with `etcdserver: invalid auth token`, on
     /// which clients authenticate again. At least 1.
-    #[arg(long, env = "FASTETCD_AUTH_TOKEN_TTL", default_value_t = 300,
+    #[arg(long, default_value_t = 300,
           value_parser = clap::value_parser!(u64).range(1..))]
     auth_token_ttl: u64,
 
@@ -299,7 +239,7 @@ struct Args {
     /// Lower keeps the log smaller; higher lets a lagging follower catch
     /// up from the log instead of a snapshot. Matches etcd's
     /// `--snapshot-count`.
-    #[arg(long, env = "FASTETCD_SNAPSHOT_COUNT", default_value_t = 5000)]
+    #[arg(long, default_value_t = 5000)]
     snapshot_count: u64,
 
     /// Already-snapshotted writes (proposals, #80) to retain in the log
@@ -310,7 +250,6 @@ struct Args {
     /// and sets this (#195).
     #[arg(
         long,
-        env = "FASTETCD_MAX_IN_SNAPSHOT_LOG_TO_KEEP",
         default_value_t = 1000,
         aliases = ["snapshot-catchup-entries", "experimental-snapshot-catchup-entries"]
     )]
@@ -323,7 +262,6 @@ struct Args {
     /// default is 10 s, etcd's 10 m (#195).
     #[arg(
         long,
-        env = "FASTETCD_WATCH_PROGRESS_NOTIFY_INTERVAL",
         default_value = "10s",
         value_parser = fastetcd_server::watch::parse_go_duration,
         alias = "experimental-watch-progress-notify-interval"
@@ -334,7 +272,7 @@ struct Args {
     /// this many seconds old and any write has been applied since, so a
     /// quiet member's raft log and WAL are purged too (#177). `0` turns it
     /// off (`--snapshot-count` only). retcd's own; etcd has none.
-    #[arg(long, env = "FASTETCD_SNAPSHOT_INTERVAL_SECS", default_value_t = 1800)]
+    #[arg(long, default_value_t = 1800)]
     snapshot_interval_secs: u64,
 
     /// Auto-compaction retention, in revisions. Keeps the most recent N
@@ -342,13 +280,12 @@ struct Args {
     /// (and therefore snapshot cost). `0` disables it (the default) —
     /// under Kubernetes the apiserver drives compaction itself. Matches
     /// etcd's `--auto-compaction-retention` in `revision` mode.
-    #[arg(long, env = "FASTETCD_AUTO_COMPACTION_RETENTION", default_value_t = 0)]
+    #[arg(long, default_value_t = 0)]
     auto_compaction_retention: i64,
 
     /// How often the auto-compaction ticker runs, in seconds.
     #[arg(
         long,
-        env = "FASTETCD_AUTO_COMPACTION_INTERVAL_SECS",
         default_value_t = 300
     )]
     auto_compaction_interval_secs: u64,
@@ -360,14 +297,13 @@ struct Args {
     /// than the volume is a fiction. Crossing the high-water mark
     /// triggers reclaim; crossing the alarm mark raises NOSPACE and
     /// refuses writes. Matches etcd's `--quota-backend-bytes`.
-    #[arg(long, env = "FASTETCD_QUOTA_BACKEND_BYTES", default_value_t = 0)]
+    #[arg(long, default_value_t = 0)]
     quota_backend_bytes: i64,
 
     /// Percentage of capacity at which the store starts reclaiming
     /// space (compact -> snapshot -> purge -> defragment).
     #[arg(
         long,
-        env = "FASTETCD_SPACE_HIGH_WATER_PERCENT",
         default_value_t = 80
     )]
     space_high_water_percent: u8,
@@ -375,19 +311,18 @@ struct Args {
     /// Percentage of capacity at which the NOSPACE alarm is raised and
     /// writes are refused. Reads, deletes, compaction and defragment
     /// keep working so the store can be dug out.
-    #[arg(long, env = "FASTETCD_SPACE_ALARM_PERCENT", default_value_t = 95)]
+    #[arg(long, default_value_t = 95)]
     space_alarm_percent: u8,
 
     /// Percentage of capacity the store must fall back below before the
     /// NOSPACE alarm clears itself.
-    #[arg(long, env = "FASTETCD_SPACE_CLEAR_PERCENT", default_value_t = 70)]
+    #[arg(long, default_value_t = 70)]
     space_clear_percent: u8,
 
     /// How often occupancy is sampled, in seconds. `0` disables the
     /// space monitor entirely (not recommended on a bounded volume).
     #[arg(
         long,
-        env = "FASTETCD_SPACE_CHECK_INTERVAL_SECS",
         default_value_t = 30
     )]
     space_check_interval_secs: u64,
@@ -397,7 +332,6 @@ struct Args {
     /// unbounded history is the usual reason a volume fills.
     #[arg(
         long,
-        env = "FASTETCD_SPACE_RECLAIM_RETENTION",
         default_value_t = 1000
     )]
     space_reclaim_retention: i64,
@@ -407,7 +341,6 @@ struct Args {
     /// returns freed pages to the filesystem.
     #[arg(
         long,
-        env = "FASTETCD_AUTO_DEFRAG",
         default_value_t = true,
         num_args = 0..=1,
         default_missing_value = "true",
@@ -420,23 +353,23 @@ struct Args {
     /// and switch to it once at least this percentage of the file is free
     /// pages (#177). Reads and writes go on during the copy; only the
     /// switch pauses them, briefly. `0` turns it off. retcd's own.
-    #[arg(long, env = "FASTETCD_DEFRAG_FREE_PERCENT", default_value_t = 50,
+    #[arg(long, default_value_t = 50,
           value_parser = clap::value_parser!(u8).range(0..=99))]
     defrag_free_percent: u8,
 
     /// The background rewrite leaves a data file smaller than this alone.
-    #[arg(long, env = "FASTETCD_DEFRAG_MIN_FILE_BYTES", default_value_t = 64 << 20)]
+    #[arg(long, default_value_t = 64 << 20)]
     defrag_min_file_bytes: u64,
 
     /// How often the background rewrite checks whether it is due, in
     /// seconds. The check uses the paced live-bytes walk (#166).
-    #[arg(long, env = "FASTETCD_DEFRAG_CHECK_INTERVAL_SECS", default_value_t = 600)]
+    #[arg(long, default_value_t = 600)]
     defrag_check_interval_secs: u64,
 
     /// Throttle of the background rewrite's copy: it sleeps this many
     /// times as long as each chunk took, so it uses about 1/(1+N) of the
     /// disk (4: 20%, as checkpoints are paced, #95).
-    #[arg(long, env = "FASTETCD_DEFRAG_PACE", default_value_t = 4)]
+    #[arg(long, default_value_t = 4)]
     defrag_pace: u32,
 
     /// Nodes this cluster is expected to run. Used to size the store:
@@ -447,14 +380,13 @@ struct Args {
     /// at its default, since an unbounded history is what fills a
     /// bounded volume. `0` (the default) disables the check.
     /// `retcd sizing --nodes N` prints the same arithmetic offline.
-    #[arg(long, env = "FASTETCD_EXPECTED_NODES", default_value_t = 0)]
+    #[arg(long, default_value_t = 0)]
     expected_nodes: u64,
 
     /// Average pods per node, for `--expected-nodes`. This term
     /// dominates the estimate.
     #[arg(
         long,
-        env = "FASTETCD_EXPECTED_PODS_PER_NODE",
         default_value_t = fastetcd_server::sizing::DEFAULT_PODS_PER_NODE
     )]
     expected_pods_per_node: u64,
@@ -464,7 +396,7 @@ struct Args {
     /// whole database; the default of 1 keeps only the current one.
     /// Older snapshots are rolled off oldest-first *before* a new one is
     /// written. Matches etcd's `--max-snapshots`.
-    #[arg(long, env = "FASTETCD_MAX_SNAPSHOTS", default_value_t = 1)]
+    #[arg(long, default_value_t = 1)]
     max_snapshots: usize,
 
     /// Byte budget of the latest-value cache: the newest record of
@@ -474,14 +406,13 @@ struct Args {
     /// of the memory this process may use (cgroup limit, else total
     /// RAM). `0` turns the value cache off. Every key's index is kept in
     /// RAM regardless, as etcd keeps its treeIndex.
-    #[arg(long, env = "FASTETCD_VALUE_CACHE_BYTES")]
+    #[arg(long)]
     value_cache_bytes: Option<u64>,
 
     /// Values larger than this are not put in the value cache (an entry
     /// is also never more than a quarter of one of its 16 shards).
     #[arg(
         long,
-        env = "FASTETCD_VALUE_CACHE_MAX_ENTRY_BYTES",
         default_value_t = fastetcd_storage::mvcc::cache::DEFAULT_MAX_ENTRY_BYTES
     )]
     value_cache_max_entry_bytes: u64,
@@ -491,7 +422,6 @@ struct Args {
     /// this plus `--value-cache-bytes` plus the key index (upstream #82).
     #[arg(
         long,
-        env = "FASTETCD_ENGINE_CACHE_BYTES",
         default_value_t = 256 * 1024 * 1024
     )]
     engine_cache_bytes: u64,
@@ -501,7 +431,6 @@ struct Args {
     /// client's write waits for one sequential fsync of them.
     #[arg(
         long,
-        env = "FASTETCD_WAL_SEGMENT_BYTES",
         default_value_t = fastetcd_storage::raft_wal::DEFAULT_SEGMENT_BYTES
     )]
     wal_segment_bytes: u64,
@@ -511,12 +440,12 @@ struct Args {
     /// nothing about bytes); a purge then keeps at most half of it. `0`: an
     /// eighth of the volume (or of `--quota-backend-bytes`, if smaller), at
     /// least 64 MiB and at most 1 GiB. retcd's own.
-    #[arg(long, env = "FASTETCD_WAL_MAX_BYTES", default_value_t = 0)]
+    #[arg(long, default_value_t = 0)]
     wal_max_bytes: u64,
 
     /// Recent raft log entries kept in RAM, in bytes, so replicating to
     /// a follower rarely reads the WAL back from disk.
-    #[arg(long, env = "FASTETCD_WAL_CACHE_BYTES", default_value_t = 64 * 1024 * 1024)]
+    #[arg(long, default_value_t = 64 * 1024 * 1024)]
     wal_cache_bytes: u64,
 
     /// Keep the WAL segments a purge covers on disk instead of deleting
@@ -525,7 +454,7 @@ struct Args {
     /// still snapshots and purges as usual, and the WAL byte bound counts
     /// only live segments; the kept ones grow without bound. For testing
     /// and debugging, not production. retcd's own.
-    #[arg(long, env = "FASTETCD_WAL_KEEP_PURGED", default_value_t = false)]
+    #[arg(long, default_value_t = false)]
     wal_keep_purged: bool,
 
     /// The data file is made durable (one redb commit) at most this many
@@ -534,19 +463,18 @@ struct Args {
     /// it on restart (upstream #85). Where a checkpoint is slow (a
     /// spinning disk), the next waits at least four times as long as
     /// the last one took, leaving the disk to the WAL (upstream #95).
-    #[arg(long, env = "FASTETCD_WAL_CHECKPOINT_INTERVAL_MS", default_value_t = 100)]
+    #[arg(long, default_value_t = 100)]
     wal_checkpoint_interval_ms: u64,
 
     /// ...or as soon as this many raft entries were applied since the
     /// last checkpoint, whichever comes first.
-    #[arg(long, env = "FASTETCD_WAL_CHECKPOINT_ENTRIES", default_value_t = 10_000)]
+    #[arg(long, default_value_t = 10_000)]
     wal_checkpoint_entries: u64,
 
     /// Applied writes held in RAM until a checkpoint writes them into the
     /// data file, in bytes. Past it, an apply writes them out first.
     #[arg(
         long,
-        env = "FASTETCD_WRITE_BEHIND_BYTES",
         default_value_t = fastetcd_storage::write_behind::DEFAULT_MAX_BYTES as u64
     )]
     write_behind_bytes: u64,
@@ -557,21 +485,21 @@ struct Args {
     /// with it. Unset (the default): no periodic backups. A lone member
     /// whose data file is found corrupt restores itself from the newest
     /// good backup here (upstream #37).
-    #[arg(long, env = "FASTETCD_BACKUP_DIR")]
+    #[arg(long)]
     backup_dir: Option<PathBuf>,
 
     /// Take a backup at least this often, when anything has changed.
-    #[arg(long, env = "FASTETCD_BACKUP_INTERVAL_SECS", default_value_t = 900)]
+    #[arg(long, default_value_t = 900)]
     backup_interval_secs: u64,
 
     /// Also take a backup once this many revisions have been written
     /// since the last one. `0` disables this trigger.
-    #[arg(long, env = "FASTETCD_BACKUP_EVERY_REVISIONS", default_value_t = 10_000)]
+    #[arg(long, default_value_t = 10_000)]
     backup_every_revisions: i64,
 
     /// Backups to keep in `--backup-dir`, newest first. Each is a full
     /// copy of the store.
-    #[arg(long, env = "FASTETCD_BACKUP_RETAIN", default_value_t = 4)]
+    #[arg(long, default_value_t = 4)]
     backup_retain: usize,
 
     /// What to do when the data file is found corrupt at startup.
@@ -582,7 +510,6 @@ struct Args {
     /// untouched and exit.
     #[arg(
         long,
-        env = "FASTETCD_ON_CORRUPTION",
         value_enum,
         default_value = "restore"
     )]
@@ -595,14 +522,13 @@ struct Args {
     /// only by the 4 MiB gRPC receive limit, unlike etcd, whose default is
     /// 1.5 MiB; kept so writes that work today keep working (owner,
     /// #54). `--max-request-bytes 1572864` gives etcd's limit.
-    #[arg(long, env = "FASTETCD_MAX_REQUEST_BYTES",
-          value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
     max_request_bytes: Option<u64>,
 
     /// Log level, as etcd's `--log-level`: debug, info (default), warn,
     /// error, panic or fatal (the last two log errors). `RUST_LOG`, when
     /// set, wins and can name modules (`RUST_LOG=fastetcd_raft=debug`).
-    #[arg(long, env = "FASTETCD_LOG_LEVEL", value_parser = parse_log_level)]
+    #[arg(long, value_parser = parse_log_level)]
     log_level: Option<String>,
 
     /// (etcd compat) Log outputs: stderr, stdout, or a list of files.
@@ -724,79 +650,6 @@ fn first_url(list: &str) -> anyhow::Result<String> {
         .unwrap_or(&first)
         .to_string();
     Ok(bare)
-}
-
-/// (etcd-compat shim) For each legacy `FASTETCD_*` env var that
-/// `Args` reads, fall back to etcd's corresponding `ETCD_*` var when
-/// the `FASTETCD_*` one is unset. This lets an unmodified etcd
-/// `EnvironmentFile` (systemd, container, Kubernetes) boot a
-/// legacy cluster identically — `FASTETCD_*` still wins if both
-/// are set. clap's `env` attribute only takes one key, so we resolve
-/// the fallback into the process env before `Args::parse()` runs.
-fn apply_etcd_env_compat() {
-    const PAIRS: &[(&str, &str)] = &[
-        ("FASTETCD_NAME", "ETCD_NAME"),
-        ("FASTETCD_DATA_DIR", "ETCD_DATA_DIR"),
-        ("FASTETCD_LISTEN_CLIENT_URLS", "ETCD_LISTEN_CLIENT_URLS"),
-        ("FASTETCD_LISTEN_PEER_URLS", "ETCD_LISTEN_PEER_URLS"),
-        (
-            "FASTETCD_INITIAL_ADVERTISE_PEER_URLS",
-            "ETCD_INITIAL_ADVERTISE_PEER_URLS",
-        ),
-        (
-            "FASTETCD_ADVERTISE_CLIENT_URLS",
-            "ETCD_ADVERTISE_CLIENT_URLS",
-        ),
-        ("FASTETCD_INITIAL_CLUSTER", "ETCD_INITIAL_CLUSTER"),
-        (
-            "FASTETCD_INITIAL_CLUSTER_STATE",
-            "ETCD_INITIAL_CLUSTER_STATE",
-        ),
-        (
-            "FASTETCD_INITIAL_CLUSTER_TOKEN",
-            "ETCD_INITIAL_CLUSTER_TOKEN",
-        ),
-        ("FASTETCD_CERT_FILE", "ETCD_CERT_FILE"),
-        ("FASTETCD_KEY_FILE", "ETCD_KEY_FILE"),
-        ("FASTETCD_TRUSTED_CA_FILE", "ETCD_TRUSTED_CA_FILE"),
-        ("FASTETCD_CLIENT_CERT_AUTH", "ETCD_CLIENT_CERT_AUTH"),
-        ("FASTETCD_ENABLE_GRPC_GATEWAY", "ETCD_ENABLE_GRPC_GATEWAY"),
-        ("FASTETCD_PEER_CERT_FILE", "ETCD_PEER_CERT_FILE"),
-        ("FASTETCD_PEER_KEY_FILE", "ETCD_PEER_KEY_FILE"),
-        ("FASTETCD_PEER_TRUSTED_CA_FILE", "ETCD_PEER_TRUSTED_CA_FILE"),
-        (
-            "FASTETCD_PEER_CLIENT_CERT_AUTH",
-            "ETCD_PEER_CLIENT_CERT_AUTH",
-        ),
-        // etcd's flag is `--listen-metrics-urls` (plural); fastetcd's
-        // is singular, but the env var fallback still maps across.
-        ("FASTETCD_LISTEN_METRICS_URL", "ETCD_LISTEN_METRICS_URLS"),
-        ("FASTETCD_SNAPSHOT_COUNT", "ETCD_SNAPSHOT_COUNT"),
-        ("FASTETCD_HEARTBEAT_INTERVAL", "ETCD_HEARTBEAT_INTERVAL"),
-        ("FASTETCD_ELECTION_TIMEOUT", "ETCD_ELECTION_TIMEOUT"),
-        ("FASTETCD_AUTH_TOKEN_TTL", "ETCD_AUTH_TOKEN_TTL"),
-        ("FASTETCD_QUOTA_BACKEND_BYTES", "ETCD_QUOTA_BACKEND_BYTES"),
-        ("FASTETCD_MAX_SNAPSHOTS", "ETCD_MAX_SNAPSHOTS"),
-        (
-            "FASTETCD_AUTO_COMPACTION_RETENTION",
-            "ETCD_AUTO_COMPACTION_RETENTION",
-        ),
-        (
-            "FASTETCD_MAX_IN_SNAPSHOT_LOG_TO_KEEP",
-            "ETCD_MAX_IN_SNAPSHOT_LOG_TO_KEEP",
-        ),
-        ("FASTETCD_MAX_REQUEST_BYTES", "ETCD_MAX_REQUEST_BYTES"),
-        ("FASTETCD_LOG_LEVEL", "ETCD_LOG_LEVEL"),
-    ];
-    for (fastetcd_key, etcd_key) in PAIRS {
-        if std::env::var_os(fastetcd_key).is_none() {
-            if let Some(v) = std::env::var_os(etcd_key) {
-                // SAFETY: called once, single-threaded, before any
-                // other thread is spawned (start of `main`).
-                unsafe { std::env::set_var(fastetcd_key, v) };
-            }
-        }
-    }
 }
 
 /// This member's raft id (`fastetcd_server::node_id`, upstream #232):
@@ -977,43 +830,17 @@ fn parse_log_level(v: &str) -> Result<String, String> {
     }
 }
 
-/// gRPC's own overhead on top of `--max-request-bytes` (etcd's
-/// `grpcOverheadBytes`).
-const GRPC_OVERHEAD_BYTES: u64 = 512 * 1024;
-
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // Each phase of a start logs how long it took (#165).
     let mut startup = fastetcd_server::startup::Startup::new();
-    let native = env!("CARGO_BIN_NAME") == "retcd";
-    let args = if native {
-        use clap::{CommandFactory, FromArgMatches};
-        // Inherited ETCD/FASTETCD variables must never select a production
-        // directory or peer for the independent retcd process.
-        let matches = Args::command()
-            .long_about("retcd — an OpenRaft MVCC store with a local msgtrans v1 client interface.")
-            .mut_args(|arg| {
-                let legacy = matches!(arg.get_id().as_str(),
-                    "cert_file" | "key_file" | "trusted_ca_file" | "client_cert_auth"
-                    | "watch_progress_notify_interval" | "enable_grpc_gateway");
-                let arg = if legacy { arg.hide(true) } else { arg };
-                arg.env(None::<&str>)
-            })
-            .mut_arg("data_dir", |arg| arg.default_value("default.retcd"))
-            .mut_arg("listen_client_urls", |arg| arg.long("client-addr").value_name("IP:PORT").long_help(None::<&str>)
-                .help("Local msgtrans TCP socket (IP:port)")
-                .default_value("127.0.0.1:2379"))
-            .mut_arg("max_request_bytes", |arg| arg.help("Storage request limit in bytes. Wire messages are capped at 1 MiB").long_help(None::<&str>))
-            .mut_arg("enable_grpc_gateway", |arg| arg.hide(true).default_value("false"))
-            .get_matches();
-        let args = Args::from_arg_matches(&matches)?;
-        anyhow::ensure!(!args.enable_grpc_gateway, "retcd does not serve a gRPC gateway");
-        let addr: std::net::SocketAddr = args.listen_client_urls.parse()?;
-        anyhow::ensure!(addr.ip().is_loopback(), "retcd v1 requires a loopback client address");
-        args
-    } else {
-        apply_etcd_env_compat();
-        Args::parse()
+    let args = Args::parse();
+    let addr: std::net::SocketAddr = args.listen_client_urls.parse()?;
+    let client_tls = match (&args.cert_file, &args.key_file) {
+        (Some(cert), Some(key)) => Some((std::fs::read_to_string(cert)?, std::fs::read_to_string(key)?)),
+        (None, None) if addr.ip().is_loopback() => None,
+        (None, None) => anyhow::bail!("plaintext requires a loopback client address"),
+        _ => anyhow::bail!("--cert-file and --key-file must be supplied together"),
     };
     // `RUST_LOG` wins, as before; else `--log-level` (#54); else info.
     tracing_subscriber::fmt()
@@ -1051,19 +878,12 @@ async fn main() -> anyhow::Result<()> {
     // TLS, client and peer ports configured independently (#23). All of
     // it is checked here, before anything touches the data directory,
     // so a bad flag is a clean startup error.
-    let client_tls_files = TlsFiles {
-        cert_file: args.cert_file.clone(),
-        key_file: args.key_file.clone(),
-        trusted_ca_file: args.trusted_ca_file.clone(),
-        client_cert_auth: args.client_cert_auth,
-    };
     let peer_tls_files = TlsFiles {
         cert_file: args.peer_cert_file.clone(),
         key_file: args.peer_key_file.clone(),
         trusted_ca_file: args.peer_trusted_ca_file.clone(),
         client_cert_auth: args.peer_client_cert_auth,
     };
-    let client_tls = client_tls_files.server_config(Port::Client)?;
     let peer_tls = peer_tls_files.server_config(Port::Peer)?;
     let peer_dial_tls = peer_tls_files.peer_client_config()?;
     {
@@ -1270,7 +1090,7 @@ async fn main() -> anyhow::Result<()> {
                 backup_dir = %backup_dir.display(),
                 "pre-version safety backup FAILED — starting anyway. Free space or \
                  fix permissions on the backup directory, or set \
-                 FASTETCD_UPGRADE_BACKUP=false to skip it. Take a manual backup with \
+                 --upgrade-backup=false to skip it. Take a manual backup with \
                  `retcd backup --out <path>` when the node is stopped."
             );
         }
@@ -1589,7 +1409,6 @@ async fn main() -> anyhow::Result<()> {
         )
         .with_space(space)
         .with_recovery(recovery_alarm)
-        .with_client_cert_auth(args.client_cert_auth)
         .with_committed_index(committed_index)
         .with_wal_stats(wal_stats)
         .with_write_behind_stats(write_behind_stats)
@@ -1708,7 +1527,6 @@ async fn main() -> anyhow::Result<()> {
     // etcd's Lock and Election services (#64).
     let lock = fastetcd_server::concurrency::LockService::new(server_state.clone());
     let election = fastetcd_server::concurrency::ElectionService::new(server_state.clone());
-    let admin = AdminService::new(server_state.clone());
     // The store's own auth state, updated by raft apply (#32).
     let auth_state = server_state.auth.clone();
     // Every gRPC call on the client port is counted for /metrics (#29).
@@ -1717,7 +1535,6 @@ async fn main() -> anyhow::Result<()> {
     let peer_proposer = server_state.proposer.clone();
     let peer_lessor = server_state.lessor.clone();
     // /health, /livez, /readyz and grpc.health.v1 check the member (#69).
-    let health_state = server_state.clone();
     let auth = AuthService::new(server_state.clone());
 
     // Answers other members' ConfirmLeader, serves forwarded reads behind
@@ -1740,9 +1557,8 @@ async fn main() -> anyhow::Result<()> {
     // (#165); the same socket options `serve` sets (nodelay, no keepalive).
     let peer_incoming = tonic::transport::server::TcpIncoming::new(peer_listen, true, None)
         .map_err(|e| anyhow::anyhow!("listening on the peer port {peer_listen}: {e}"))?;
-    if native {
-        anyhow::ensure!(client_listen.ip().is_loopback() && client_tls.is_none() && !args.client_cert_auth,
-            "retcd v1 requires a loopback client address and refuses TLS downgrade");
+    if !client_listen.ip().is_loopback() {
+        anyhow::ensure!(auth_state.is_enabled(), "enable authentication locally before remote access");
     }
     // Spawn the peer server on its own port, with the peer identity.
     let tls_for_peer = peer_tls;
@@ -1764,12 +1580,8 @@ async fn main() -> anyhow::Result<()> {
     // Client services on the client port. Every non-Auth service is
     // wrapped by AuthInterceptor; Auth stays open so clients can
     // call Authenticate without a pre-existing token.
-    let interceptor =
-        AuthInterceptor::new(auth_state.clone()).with_client_cert_auth(args.client_cert_auth);
-    let tls_for_client = client_tls;
-    // etcd's v3 JSON gateway on the client port, through the same
-    // services and interceptor as gRPC (#28).
-    let gateway = (native || args.enable_grpc_gateway).then(|| fastetcd_server::gateway::Gateway {
+    let interceptor = AuthInterceptor::new(auth_state.clone());
+    let gateway = fastetcd_server::gateway::Gateway {
         kv: kv.clone(),
         lease: lease.clone(),
         cluster: cluster.clone(),
@@ -1779,12 +1591,11 @@ async fn main() -> anyhow::Result<()> {
         lock: lock.clone(),
         election: election.clone(),
         interceptor: interceptor.clone(),
-        traffic: traffic.clone(),
-    });
-
-    let mut transport = None;
-    let client_handle = if native {
-        let (server, owner) = fastetcd_server::wire::server(client_listen, gateway.unwrap()).await?;
+        traffic,
+    };
+    let encrypted = client_tls.is_some();
+    let (server, owner) = fastetcd_server::wire::server(client_listen, gateway, client_tls, auth_state).await?;
+    let client_handle = {
         let listener = server.clone();
         let mut task = tokio::spawn(async move { listener.serve().await.map_err(anyhow::Error::from) });
         // Building the transport does not bind its socket. Keep /readyz in
@@ -1792,7 +1603,7 @@ async fn main() -> anyhow::Result<()> {
         let accepted = async {
             loop {
                 if let Ok(probe) = tokio::net::TcpStream::connect(client_listen).await {
-                    while server.session_count().await == 0 {
+                    while !encrypted && server.session_count().await == 0 {
                         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
                     }
                     drop(probe);
@@ -1813,10 +1624,7 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        transport = Some((server, owner));
         task
-    } else {
-        include!("legacy_client.inc.rs")
     };
     // Metrics endpoint (Prometheus /metrics).
     // Bound at the start (#176); the full routes answer from here.
@@ -1849,7 +1657,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    if let Some((server, owner)) = transport {
+    {
         let report = server.shutdown().await;
         if !report.clean {
             tracing::warn!("retcd session drain incomplete");
@@ -1980,11 +1788,9 @@ mod tests {
     #[test]
     fn bool_flags_take_etcd_style_values() {
         type Get = fn(&Args) -> bool;
-        let flags: [(&str, Get, bool); 7] = [
+        let flags: [(&str, Get, bool); 5] = [
             ("auto-defrag", |a| a.auto_defrag, true),
             ("upgrade-backup", |a| a.upgrade_backup, true),
-            ("enable-grpc-gateway", |a| a.enable_grpc_gateway, true),
-            ("client-cert-auth", |a| a.client_cert_auth, false),
             ("peer-client-cert-auth", |a| a.peer_client_cert_auth, false),
             ("force-new-cluster", |a| a.force_new_cluster, false),
             ("enable-pprof", |a| a.enable_pprof, false),
@@ -1998,10 +1804,9 @@ mod tests {
             }
             assert!(parse(&[&format!("--{name}=maybe")]).is_err(), "--{name}=maybe");
         }
-        // The value as the next argument, as `--enable-grpc-gateway false`
         // has been accepted since 1.8; a bare flag before another flag.
-        let a = parse(&["--auto-defrag", "false", "--upgrade-backup", "--client-cert-auth", "0"]).unwrap();
-        assert!(!a.auto_defrag && a.upgrade_backup && !a.client_cert_auth);
+        let a = parse(&["--auto-defrag", "false", "--upgrade-backup", "--peer-client-cert-auth", "0"]).unwrap();
+        assert!(!a.auto_defrag && a.upgrade_backup && !a.peer_client_cert_auth);
     }
 
     #[test]
@@ -2013,8 +1818,8 @@ mod tests {
             ("auto_defrag", "false", false),
             ("auto_defrag", "0", false),
             ("auto_defrag", "off", false),
-            ("client_cert_auth", "true", true),
-            ("client_cert_auth", "1", true),
+            ("peer_client_cert_auth", "true", true),
+            ("peer_client_cert_auth", "1", true),
         ] {
             let var = format!("FASTETCD_TEST_{}_{}", id.to_uppercase(), v.to_uppercase());
             std::env::set_var(&var, v);
@@ -2025,7 +1830,7 @@ mod tests {
                 .try_get_matches_from(["fastetcd"])
                 .unwrap_or_else(|e| panic!("{var}={v}: {e}"));
             let a = Args::from_arg_matches(&m).unwrap();
-            let got = if id == "auto_defrag" { a.auto_defrag } else { a.client_cert_auth };
+            let got = if id == "auto_defrag" { a.auto_defrag } else { a.peer_client_cert_auth };
             assert_eq!(got, want, "{var}={v}");
         }
     }

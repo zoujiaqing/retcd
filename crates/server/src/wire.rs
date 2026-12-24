@@ -18,7 +18,7 @@ struct Command {
     body: Value,
     token: Option<String>,
 }
-struct Handler(std::sync::Weak<Router>);
+struct Handler(std::sync::Weak<Router>, Option<crate::auth::AuthState>);
 fn error(code: i32, message: &str) -> Value {
     json!({"error":{"code":code,"message":message}})
 }
@@ -36,6 +36,11 @@ impl Handler {
         };
         if !body.is_object() {
             return error(3, "invalid body");
+        }
+        if let Some(auth) = &self.1 {
+            if !auth.is_enabled() || op == "auth.disable" {
+                return error(7, "remote access requires authentication");
+            }
         }
         let stream = matches!(op.as_str(), "watch" | "lease.keepalive");
         match op.as_str() {
@@ -152,15 +157,26 @@ impl SessionHandler for Handler {
 pub async fn server(
     addr: SocketAddr,
     gw: crate::gateway::Gateway,
+    tls: Option<(String, String)>,
+    auth: crate::auth::AuthState,
 ) -> anyhow::Result<(TransportServer, Arc<Router>)> {
     // Only the owner keeps the dispatcher alive. Transport tasks must never
     // pin the database beyond shutdown.
     let router = Arc::new(crate::gateway::router(gw));
+    let remote = !addr.ip().is_loopback();
+    anyhow::ensure!(!remote || tls.is_some(), "remote TLS required");
+    let mut config = TcpServerConfig::new(&addr.to_string())?;
+    if let Some((cert, key)) = tls {
+        config = config.cert_pem(cert).key_pem(key);
+    }
     let server = TransportServerBuilder::new()
         .limits(msgtrans::ServerLimits::new().buffer_bytes(2 * LIMIT))
         .max_connections(128)
-        .protocol(TcpServerConfig::new(&addr.to_string())?)
-        .build(Arc::new(Handler(Arc::downgrade(&router))))
+        .protocol(config)
+        .build(Arc::new(Handler(
+            Arc::downgrade(&router),
+            remote.then_some(auth),
+        )))
         .await?;
     Ok((server, router))
 }

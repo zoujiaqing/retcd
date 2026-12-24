@@ -1,19 +1,14 @@
-//! Regression test for #5: the client port must answer etcd's
-//! plain-HTTP health probes (`GET /health`, `/livez`, `/readyz`)
-//! alongside gRPC traffic on the same port. Spawns the real
-//! `fastetcd` binary since the routing is wired directly in
-//! `main()`, not behind a separately testable function.
-
+//! HTTP health belongs to the metrics port only.
 use std::time::Duration;
 
 mod spawned;
 
 #[tokio::test]
-async fn client_port_serves_http_health_alongside_grpc() {
+async fn metrics_port_serves_http_health() {
     let dir = tempfile::tempdir().unwrap();
     // Ports it cannot lose, and its output kept for a failure (#63).
-    let mut member = spawned::spawn_fastetcd(&[std::ffi::OsStr::new("--data-dir"), dir.path().as_os_str()]).await;
-    let base = member.client_url();
+    let mut member = spawned::spawn_retcd(&[std::ffi::OsStr::new("--data-dir"), dir.path().as_os_str()]).await;
+    let base = format!("http://{}:{}", member.host, member.metrics_port);
     let client = reqwest::Client::new();
 
     // Poll for the listener to come up — under a loaded test runner
@@ -47,34 +42,5 @@ async fn client_port_serves_http_health_alongside_grpc() {
         assert!(resp.status().is_success(), "{path} status: {}", resp.status());
         assert_eq!(resp.text().await.unwrap(), "ok\n");
     }
-    // grpc.health.v1 follows /readyz: SERVING for the server as a whole.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let channel = tonic::transport::Endpoint::from_shared(base.clone()).unwrap().connect().await.unwrap();
-        let mut h = tonic_health::pb::health_client::HealthClient::new(channel);
-        let r = h
-            .check(tonic_health::pb::HealthCheckRequest { service: String::new() })
-            .await
-            .unwrap()
-            .into_inner();
-        if r.status == tonic_health::pb::health_check_response::ServingStatus::Serving as i32 {
-            break;
-        }
-        assert!(tokio::time::Instant::now() < deadline, "grpc health never SERVING: {r:?}");
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-
-    // gRPC traffic must still work on the same port.
-    let mut kv = fastetcd_proto::etcdserverpb::kv_client::KvClient::connect(base.clone())
-        .await
-        .expect("connect KV client");
-    kv.put(fastetcd_proto::etcdserverpb::PutRequest {
-        key: b"health-http-smoke".to_vec(),
-        value: b"ok".to_vec(),
-        ..Default::default()
-    })
-    .await
-    .expect("PUT over gRPC on the same port");
-
-    member.child.kill().await.ok();
+    member.child.kill().await.unwrap();
 }

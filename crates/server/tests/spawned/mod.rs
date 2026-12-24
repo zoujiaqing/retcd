@@ -19,6 +19,7 @@ pub struct Spawned {
     pub child: Child,
     pub host: String,
     pub client_port: u16,
+    pub metrics_port: u16,
     pub peer_port: u16,
     pub log: PathBuf,
     _logs: tempfile::TempDir,
@@ -65,25 +66,26 @@ async fn free_port(host: &str) -> u16 {
 /// Start `fastetcd` with `args` plus its listen flags, and return once
 /// its client port accepts connections (callers wait for whatever else
 /// they need: a leader, a health answer).
-pub async fn spawn_fastetcd(args: &[&std::ffi::OsStr]) -> Spawned {
+pub async fn spawn_retcd(args: &[&std::ffi::OsStr]) -> Spawned {
     let logs = tempfile::tempdir().unwrap();
     let log_dir = logs.path().to_path_buf();
     for attempt in 1..=5 {
         let host = random_loopback();
         let client_port = free_port(&host).await;
+        let metrics_port = free_port(&host).await;
         let peer_port = free_port(&host).await;
         let log = log_dir.join(format!("fastetcd-{attempt}.log"));
         let out = std::fs::File::create(&log).unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_fastetcd"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_retcd"))
             // Log assertions must observe the binary default, even if the developer exports RUST_LOG.
             .env_remove("RUST_LOG")
             .args(args)
-            .arg("--listen-client-urls")
-            .arg(format!("http://{host}:{client_port}"))
+            .arg("--client-addr")
+            .arg(format!("{host}:{client_port}"))
             .arg("--listen-peer-urls")
             .arg(format!("http://{host}:{peer_port}"))
             .arg("--listen-metrics-url")
-            .arg("")
+            .arg(format!("{host}:{metrics_port}"))
             .stdout(out.try_clone().unwrap())
             .stderr(out)
             .kill_on_drop(true)
@@ -100,7 +102,7 @@ pub async fn spawn_fastetcd(args: &[&std::ffi::OsStr]) -> Spawned {
                 panic!("fastetcd exited ({status}) before it listened:\n{}", tail(&log));
             }
             if tokio::net::TcpStream::connect((host.as_str(), client_port)).await.is_ok() {
-                return Spawned { child, host, client_port, peer_port, log, _logs: logs };
+                return Spawned { child, host, client_port, metrics_port, peer_port, log, _logs: logs };
             }
             assert!(
                 tokio::time::Instant::now() < deadline,

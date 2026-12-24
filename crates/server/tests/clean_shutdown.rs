@@ -15,15 +15,16 @@ use std::time::Duration;
 
 mod spawned;
 
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+mod native_client;
+use native_client::KvClient;
 use fastetcd_proto::etcdserverpb::{PutRequest, RangeRequest};
 use fastetcd_storage::mvcc::MvccStore;
 use fastetcd_storage::redb_engine::RedbEngine;
 
 const KEYS: i64 = 100;
 
-async fn start(dir: &Path) -> (spawned::Spawned, KvClient<tonic::transport::Channel>) {
-    let member = spawned::spawn_fastetcd(&[std::ffi::OsStr::new("--data-dir"), dir.as_os_str()]).await;
+async fn start(dir: &Path) -> (spawned::Spawned, KvClient) {
+    let member = spawned::spawn_retcd(&[std::ffi::OsStr::new("--data-dir"), dir.as_os_str()]).await;
     let url = member.client_url();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     loop {
@@ -37,7 +38,7 @@ async fn start(dir: &Path) -> (spawned::Spawned, KvClient<tonic::transport::Chan
     }
 }
 
-async fn put_keys(kv: &mut KvClient<tonic::transport::Channel>, round: i64) {
+async fn put_keys(kv: &mut KvClient, round: i64) {
     for i in 0..KEYS {
         kv.put(PutRequest {
             key: format!("r{round}/k{i:03}").into_bytes(),

@@ -21,7 +21,6 @@
 //! /readyz say false until it is disarmed, as etcd's do; a probe that
 //! should keep routing to it excludes it.
 //!
-//! `grpc.health.v1` follows `/readyz` ([`spawn_grpc_health`]).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -253,39 +252,6 @@ pub fn router(state: Arc<ServerState>) -> axum::Router {
         }
     }
     r.with_state(state)
-}
-
-/// Keep `grpc.health.v1` in step with `/readyz`: every second, every
-/// served service (and the server as a whole, "") is SERVING while
-/// /readyz passes, NOT_SERVING otherwise.
-pub fn spawn_grpc_health(
-    state: Arc<ServerState>,
-    mut reporter: tonic_health::server::HealthReporter,
-    services: Vec<String>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut last: Option<bool> = None;
-        let mut tick = tokio::time::interval(Duration::from_secs(1));
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            tick.tick().await;
-            let (ok, detail) = run_checks(&state, READYZ).await;
-            if last == Some(ok) {
-                continue;
-            }
-            let status = if ok {
-                tonic_health::ServingStatus::Serving
-            } else {
-                tracing::warn!(target: "fastetcd::health", reason = %detail.trim_end(), "grpc.health.v1: NOT_SERVING");
-                tonic_health::ServingStatus::NotServing
-            };
-            reporter.set_service_status("", status).await;
-            for s in &services {
-                reporter.set_service_status(s, status).await;
-            }
-            last = Some(ok);
-        }
-    })
 }
 
 #[cfg(test)]

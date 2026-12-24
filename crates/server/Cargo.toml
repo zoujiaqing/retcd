@@ -10,18 +10,17 @@ repository.workspace = true
 description = "retcd: msgtrans frontend, OpenRaft and MVCC storage."
 
 [[bin]]
-name = "fastetcd"
+name = "retcd"
 path = "src/main.rs"
 
 [dependencies]
-msgtrans = { version = "=2.0.0", default-features = false, features = ["tcp"] }
+msgtrans = { version = "=2.0.0", default-features = false, features = ["tcp-tls"] }
 async-trait = "0.1"
 tower = { version = "0.5", features = ["util"] }
 tokio.workspace = true
 tokio-stream.workspace = true
 futures.workspace = true
 tonic.workspace = true
-tonic-health = "0.12"
 prost.workspace = true
 clap.workspace = true
 anyhow.workspace = true
@@ -62,6 +61,7 @@ axum = "0.7"
 base64 = "0.22"
 
 [dev-dependencies]
+tonic-health = "0.12"
 tempfile = "3.13"
 # Third-party etcd v3 client crate — used to validate wire
 # compatibility against an external client that doesn't share any
@@ -71,8 +71,3 @@ etcd-client = "0.18"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # Test certificates for the peer TLS tests (#23), generated per run.
 rcgen = "0.13"
-
-
-[[bin]]
-name = "retcd"
-path = "src/retcd.rs"

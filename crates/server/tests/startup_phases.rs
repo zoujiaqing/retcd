@@ -4,7 +4,8 @@ use std::time::Duration;
 
 mod spawned;
 
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+mod native_client;
+use native_client::KvClient;
 use fastetcd_proto::etcdserverpb::{PutRequest, RangeRequest};
 
 const PHASES: [&str; 8] = [
@@ -19,7 +20,7 @@ const PHASES: [&str; 8] = [
 ];
 
 async fn start_and_read_log(dir: &std::path::Path) -> (spawned::Spawned, String) {
-    let member = spawned::spawn_fastetcd(&[std::ffi::OsStr::new("--data-dir"), dir.as_os_str()]).await;
+    let member = spawned::spawn_retcd(&[std::ffi::OsStr::new("--data-dir"), dir.as_os_str()]).await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     loop {
         if let Ok(mut kv) = KvClient::connect(member.client_url()).await {

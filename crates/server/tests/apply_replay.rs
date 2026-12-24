@@ -12,7 +12,8 @@ use std::time::Duration;
 
 mod spawned;
 
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+mod native_client;
+use native_client::KvClient;
 use fastetcd_proto::etcdserverpb::{PutRequest, RangeRequest};
 use fastetcd_storage::mvcc::MvccStore;
 use fastetcd_storage::redb_engine::RedbEngine;
@@ -20,9 +21,9 @@ use fastetcd_storage::redb_engine::RedbEngine;
 const KEYS: i64 = 100;
 
 /// Start `fastetcd` on `dir` and connect a KV client to it.
-async fn start(dir: &Path) -> (spawned::Spawned, KvClient<tonic::transport::Channel>) {
+async fn start(dir: &Path) -> (spawned::Spawned, KvClient) {
     // Ports it cannot lose, and its output kept for a failure (#63).
-    let member = spawned::spawn_fastetcd(&[std::ffi::OsStr::new("--data-dir"), dir.as_os_str()]).await;
+    let member = spawned::spawn_retcd(&[std::ffi::OsStr::new("--data-dir"), dir.as_os_str()]).await;
     let url = member.client_url();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     loop {
@@ -117,7 +118,7 @@ async fn an_offline_backup_after_sigkill_holds_every_acknowledged_put() {
 
     // Offline backup, then restore it into a new data dir.
     let backup = dir.path().join("offline.redb");
-    let fastetcd = env!("CARGO_BIN_EXE_fastetcd");
+    let fastetcd = env!("CARGO_BIN_EXE_retcd");
     let out = std::process::Command::new(fastetcd)
         .arg("--data-dir")
         .arg(dir.path())

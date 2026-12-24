@@ -15,7 +15,8 @@ mod spawned;
 
 use openraft::{BasicNode, Config, Raft};
 
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+mod native_client;
+use native_client::KvClient;
 use fastetcd_proto::etcdserverpb::{PutRequest, RangeRequest};
 use fastetcd_raft::kv_log_store::KvLogStore;
 use fastetcd_raft::types::{FastetcdLogEntry, TypeConfig};
@@ -71,8 +72,8 @@ async fn legacy_node(dir: &Path) {
 
 /// The real binary on `dir`, on ports it cannot lose (#63), once it
 /// answers a Range.
-async fn start(dir: &Path) -> (spawned::Spawned, KvClient<tonic::transport::Channel>) {
-    let member = spawned::spawn_fastetcd(
+async fn start(dir: &Path) -> (spawned::Spawned, KvClient) {
+    let member = spawned::spawn_retcd(
         &[
             std::ffi::OsStr::new("--data-dir"),
             dir.as_os_str(),

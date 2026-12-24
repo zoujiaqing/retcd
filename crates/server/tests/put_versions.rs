@@ -8,7 +8,8 @@ use std::time::Duration;
 mod spawned;
 
 use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+mod native_client;
+use native_client::KvClient;
 
 const SWITCHED: &str = "a put's version counts puts, as etcd's";
 
@@ -20,7 +21,7 @@ async fn wait_for_line(member: &spawned::Spawned, line: &str) {
     }
 }
 
-async fn put(kv: &mut KvClient<tonic::transport::Channel>, v: &str) -> i64 {
+async fn put(kv: &mut KvClient, v: &str) -> i64 {
     let r = kv
         .put(pb::PutRequest { key: b"k".to_vec(), value: v.into(), ..Default::default() })
         .await
@@ -29,7 +30,7 @@ async fn put(kv: &mut KvClient<tonic::transport::Channel>, v: &str) -> i64 {
     r.header.unwrap().revision
 }
 
-async fn version(kv: &mut KvClient<tonic::transport::Channel>) -> i64 {
+async fn version(kv: &mut KvClient) -> i64 {
     let r = kv.range(pb::RangeRequest { key: b"k".to_vec(), ..Default::default() }).await.unwrap().into_inner();
     r.kvs[0].version
 }
@@ -39,7 +40,7 @@ async fn put_versions_a_put_after_a_compaction_gets_etcds_version() {
     let dir = tempfile::tempdir().unwrap();
     let args = [OsStr::new("--data-dir"), dir.path().as_os_str()];
     {
-        let mut member = spawned::spawn_fastetcd(&args).await;
+        let mut member = spawned::spawn_retcd(&args).await;
         wait_for_line(&member, SWITCHED).await;
         let mut kv = KvClient::connect(member.client_url()).await.unwrap();
         let mut revs = Vec::new();
@@ -72,7 +73,7 @@ async fn put_versions_a_put_after_a_compaction_gets_etcds_version() {
         member.child.kill().await.unwrap();
     }
     // Restarted: the WAL replays the same versions and the rule holds.
-    let member = spawned::spawn_fastetcd(&args).await;
+    let member = spawned::spawn_retcd(&args).await;
     let mut kv = KvClient::connect(member.client_url()).await.unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {

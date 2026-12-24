@@ -10,16 +10,12 @@ use std::time::Duration;
 
 use base64::Engine;
 use serde_json::Value;
-use tokio::sync::mpsc;
-use tokio_stream::wrappers::ReceiverStream;
-use tokio_stream::StreamExt;
 
 mod spawned;
 
 use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::lease_client::LeaseClient;
-use fastetcd_proto::etcdserverpb::watch_client::WatchClient;
+mod native_client;
+use native_client::KvClient;
 
 const KEYS: usize = 60;
 
@@ -43,7 +39,7 @@ fn range_op(key: &str) -> pb::RequestOp {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_running_member_serves_the_robustness_suite() {
     let dir = tempfile::tempdir().unwrap();
-    let member = spawned::spawn_fastetcd(&[
+    let member = spawned::spawn_retcd(&[
         OsStr::new("--data-dir"),
         dir.path().as_os_str(),
         OsStr::new("--wal-keep-purged"),
@@ -62,30 +58,14 @@ async fn a_running_member_serves_the_robustness_suite() {
 
     let url = member.client_url();
     let mut kv = KvClient::connect(url.clone()).await.unwrap();
-    let mut lease = LeaseClient::connect(url.clone()).await.unwrap();
+    let mut lease = KvClient::connect(url.clone()).await.unwrap();
 
-    // A progress notification within a second: the interval is 100 ms,
-    // not the default 10 s.
-    let mut watch = WatchClient::connect(url.clone()).await.unwrap();
-    let (tx, rx) = mpsc::channel(4);
-    tx.send(pb::WatchRequest {
+    let refusal = kv.watch(pb::WatchRequest {
         request_union: Some(pb::watch_request::RequestUnion::CreateRequest(pb::WatchCreateRequest {
-            key: b"progress".to_vec(),
-            progress_notify: true,
-            ..Default::default()
+            key: b"progress".to_vec(), progress_notify:true, ..Default::default()
         })),
-    })
-    .await
-    .unwrap();
-    let mut stream = watch.watch(ReceiverStream::new(rx)).await.unwrap().into_inner();
-    assert!(stream.next().await.unwrap().unwrap().created);
-    let notify = tokio::time::timeout(Duration::from_secs(1), stream.next())
-        .await
-        .expect("no progress notification within 1 s of a 100 ms interval")
-        .unwrap()
-        .unwrap();
-    assert!(notify.events.is_empty() && !notify.created && !notify.canceled, "{notify:?}");
-
+    }).await.unwrap_err();
+    assert_eq!(refusal.code(), tonic::Code::InvalidArgument);
     // Traffic: puts (enough for snapshots every 20), a lease, a txn, a
     // read-only txn, a delete, a compaction.
     let mut first_rev = 0;
@@ -118,7 +98,7 @@ async fn a_running_member_serves_the_robustness_suite() {
     kv.compact(pb::CompactionRequest { revision: first_rev, physical: false }).await.unwrap();
 
     // Read while the member runs, as the suite does.
-    let out = tokio::process::Command::new(env!("CARGO_BIN_EXE_fastetcd"))
+    let out = tokio::process::Command::new(env!("CARGO_BIN_EXE_retcd"))
         .arg("--data-dir")
         .arg(dir.path())
         .arg("persisted-requests")

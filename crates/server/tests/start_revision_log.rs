@@ -9,7 +9,8 @@ use std::time::Duration;
 mod spawned;
 
 use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+mod native_client;
+use native_client::KvClient;
 
 const LINE: &str = "this store starts at revision 1, as etcd's (fastetcd#160)";
 
@@ -41,11 +42,11 @@ async fn the_start_revision_is_in_the_log_after_a_first_write_and_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let args = [OsStr::new("--data-dir"), dir.path().as_os_str()];
     {
-        let mut member = spawned::spawn_fastetcd(&args).await;
+        let mut member = spawned::spawn_retcd(&args).await;
         assert_eq!(first_put(&member).await, 2, "the first write of a new store, as etcd's");
         wait_for_line(&member, LINE).await;
         member.child.kill().await.unwrap();
     }
-    let member = spawned::spawn_fastetcd(&args).await;
+    let member = spawned::spawn_retcd(&args).await;
     wait_for_line(&member, LINE).await;
 }

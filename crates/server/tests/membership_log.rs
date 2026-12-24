@@ -46,12 +46,12 @@ async fn a_member_logs_the_membership_it_dials_at_start_and_after_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let args = [OsStr::new("--data-dir"), dir.path().as_os_str()];
     {
-        let mut member = spawned::spawn_fastetcd(&args).await;
+        let mut member = spawned::spawn_retcd(&args).await;
         let line = wait_for_line(&member).await;
         assert!(line.contains("members=") && line.contains("=http://"), "no members field: {line}");
         member.child.kill().await.unwrap();
     }
-    let member = spawned::spawn_fastetcd(&args).await;
+    let member = spawned::spawn_retcd(&args).await;
     let line = wait_for_line(&member).await;
     assert!(line.contains("members=") && line.contains("=http://"), "no members field: {line}");
 }
