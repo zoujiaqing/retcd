@@ -1,36 +1,55 @@
 # Koris
 
-Koris is a Rust coordination service for service discovery and dynamic configuration.
+**Session-native coordination and configuration engine.**
 
-Koris 提供服务注册、租约、配置发布和变更订阅。客户端使用 msgtrans 2 over TCP。单节点与多节点沿用 OpenRaft、MVCC、WAL、redb 和租约状态机。节点间通信仍用原来的内部协议。客户端不兼容 etcdctl。
+Koris is a distributed key-value store, service registry, and configuration engine built in Rust on top of `openraft` and `msgtrans`. Inspired by the etcd v3 data model, it pairs revisioned MVCC state with persistent, full-duplex connections. Applications speak `msgtrans` over TCP or TLS. They need no gRPC client or Protobuf toolchain.
 
-## 本地运行
+## Why Koris
 
-需要 Rust stable 和 protoc。先在空目录启动单节点，默认客户端、内部节点与监控分别使用回环端口 2379、2380、2381。
+- **Publish configuration atomically.** Compare the current release, write an immutable set of files, and switch the active release in one transaction. Concurrent publishers can detect conflicts without overwriting each other.
+- **Discover live services.** Attach each registration to a lease. Renew it while the instance is serving, revoke it during shutdown, or let the cluster expire it after a crash. A brief disconnect alone does not remove an instance.
+- **Resume from a known revision.** Read a snapshot at revision R and watch from R + 1. Each request returns a complete change batch. If history has been compacted, refresh the snapshot before resuming.
+- **Keep coordination data small.** Use Koris for service topology, routing tables, and configuration. Raft replication, snapshots, and MVCC compaction support recovery and bound the history clients need to retain.
 
-    cargo build --locked --bin koris
-    target/debug/koris --data-dir ./default.koris --client-addr 127.0.0.1:2379
-    curl -f http://127.0.0.1:2381/readyz
+## Quick start
 
-用 SIGTERM 停机。原目录重启加 --initial-cluster-state existing。服务端明文仅限回环，适用于同一受信任主机的开发验证。禁止经端口转发公开部署。不要用真实凭据做测试。
+Build with stable Rust and `protoc`. Start a local node in an empty working directory.
 
-## 验证
+```sh
+cargo build --locked --bin koris
+target/debug/koris --data-dir ./default.koris --client-addr 127.0.0.1:2379
+```
 
-    cargo test --locked --workspace --no-fail-fast
+In another terminal, check readiness.
 
-在相邻的 neton 仓库运行以下命令。脚本分配本地端口和临时数据目录，检查配置切换、Watch、过期摘除、SIGTERM 与持久性。
+```sh
+curl -fsS http://127.0.0.1:2381/readyz
+```
 
-    ./gradlew -Pnetonstream.local=false :neton-koris:linkDebugTestMacosArm64
-    python3 tools/ci/koris-interop.py ../retcd/target/debug/koris neton-koris/build/bin/macosArm64/debugTest/test.kexe
+The default loopback ports are 2379 for clients, 2380 for peers, and 2381 for health and metrics. Send SIGTERM for a clean shutdown. Restart with the same data directory and `--initial-cluster-state existing`.
 
-参见 [协议](SPEC.md)、[验收](TODO.md) 和 [来源](NOTICE)。客户端仅开放 msgtrans。上游对照请使用独立的 glennswest/fastetcd 仓库。
+For remote clients, provision users and permissions locally, enable authentication, then configure `--cert-file` and `--key-file`. Clients must trust the certificate chain and verify the server name or IP. Configure peer TLS separately. Keep the monitoring port private.
 
-## 远程访问
+## Ecosystem
 
-先在可信回环环境中初始化用户、权限并启用鉴权，再以原数据目录和 existing 模式重启。指定 --client-addr、--cert-file 和 --key-file。证书 SAN 必须包含客户端访问的 IP 或 DNS 名，私钥仅供服务进程读取。缺少证书或鉴权时拒绝非回环监听。客户端用 withKorisTls 指定信任根和已签发的短期令牌。服务端证书验证与用户授权独立，客户端链路不提供双向证书验证。监控保持回环，跨主机节点链路另配 peer TLS。
+Koris is designed for Rust services such as PrivChat gateways and for Kotlin/Native applications. Neton connects through its optional `neton-koris` module using `msgtrans-kotlin`. The adapter exposes service addresses and validated configuration updates through Neton's existing interfaces.
 
-互通脚本需要支持 req -addext 的 OpenSSL，默认在回环上验证 TLS。Linux CI 通过 NETON_KORIS_TLS_HOST 选择临时运行器的非回环 IPv4。三节点测试在同一主机启动三个独立进程，故障注入仅终止测试进程。
+The server owns the [wire contract](SPEC.md). Native integration tests exercise certificate rejection, authenticated access, restart recovery, and leader loss in a three-node cluster. Run the Rust suite with `cargo test --locked --workspace --no-fail-fast`.
 
-## 从开发版升级
+## Development status
 
-当前开发仓库仍为 zoujiaqing/retcd。二进制改用 `koris`，离线导入使用 `koris-migrate`。新实例默认目录为 `default.koris`。未指定数据目录且只有 `default.retcd` 时，沿用旧目录。已有集群建议显式指定原 `--data-dir` 与 `--initial-cluster-state existing`。持久化文件名、节点标识、客户端 v1 帧和 Key 前缀保持不变。
+Today, leases require explicit renewal. Watch requests wait for a batch on a separate connection so a waiting reader cannot block renewals. The HTTP listener exposes health and metrics. Internal Raft peer communication still uses tonic and Protobuf.
+
+Planned work includes opt-in session-bound leases with reconnect grace periods, coalesced notifications for clients that only need the latest state, multiplexed watches and keepalives, a `korisctl` CLI, and an authenticated HTTP/JSON administration API. See the [roadmap](TODO.md).
+
+## Non-goals
+
+Koris does not implement the etcd gRPC client API. It is designed for small, strongly consistent metadata. Store chat history elsewhere and use a dedicated messaging system for high-volume presence fanout.
+
+## Upgrading development builds
+
+The server binary is now `koris`. The offline import tool is `koris-migrate`. When no directory is specified and only `default.retcd` exists, Koris reuses it. For an existing deployment, pass the original directory explicitly. Storage filenames, member identities, key prefixes, and v1 frames are unchanged.
+
+## License and provenance
+
+Koris is derived from [fastetcd](https://github.com/glennswest/fastetcd). See [LICENSE](LICENSE), [NOTICE](NOTICE), and the [OpenRaft patch notes](vendor/openraft/FASTETCD.md).
