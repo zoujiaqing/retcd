@@ -810,6 +810,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dashmap"
+version = "6.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6361d5c062261c78a176addb82d4c821ae42bed6089de0e12603cd25de2059c"
+dependencies = [
+ "cfg-if",
+ "crossbeam-utils",
+ "hashbrown 0.14.5",
+ "lock_api",
+ "once_cell",
+ "parking_lot_core",
+]
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1041,6 +1055,7 @@ version = "1.45.2"
 dependencies = [
  "anyhow",
  "argon2",
+ "async-trait",
  "axum 0.7.9",
  "base64 0.22.1",
  "bcrypt",
@@ -1055,6 +1070,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "msgtrans",
  "openraft",
  "prometheus-client",
  "prost 0.13.5",
@@ -1071,6 +1087,7 @@ dependencies = [
  "tokio-stream",
  "tonic 0.12.3",
  "tonic-health",
+ "tower 0.5.3",
  "tracing",
  "tracing-subscriber",
  "x509-parser",
@@ -1111,6 +1128,9 @@ name = "fastrand"
 version = "2.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
+dependencies = [
+ "getrandom 0.3.4",
+]
 
 [[package]]
 name = "find-msvc-tools"
@@ -1123,6 +1143,18 @@ name = "fixedbitset"
 version = "0.5.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
+
+[[package]]
+name = "flume"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be"
+dependencies = [
+ "fastrand",
+ "futures-core",
+ "futures-sink",
+ "spin",
+]
 
 [[package]]
 name = "fnv"
@@ -1894,6 +1926,26 @@ name = "monotonic-timer"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8e287095830c160a80cbc51832911150becf84904ca78824daa872af780dfb66"
+
+[[package]]
+name = "msgtrans"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3dd01ec99f3296cbf8479455d225e3196417c12e619d83358f915b86fbc0e969"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "dashmap",
+ "flume",
+ "futures",
+ "futures-util",
+ "serde",
+ "socket2 0.6.3",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
 
 [[package]]
 name = "multimap"
@@ -3071,6 +3123,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "spin"
+version = "0.9.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
+dependencies = [
+ "lock_api",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3321,6 +3382,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "pin-project-lite",
  "tokio",
 ]

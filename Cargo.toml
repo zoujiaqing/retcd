@@ -28,9 +28,9 @@ version = "1.45.2"
 edition = "2021"
 rust-version = "1.82"
 license = "Apache-2.0"
-authors = ["fastetcd contributors"]
-repository = "https://github.com/glennswest/fastetcd"
-homepage = "https://github.com/glennswest/fastetcd"
+authors = ["retcd contributors", "fastetcd contributors"]
+repository = "https://github.com/zoujiaqing/retcd"
+homepage = "https://github.com/zoujiaqing/retcd"
 
 [workspace.dependencies]
 criterion = { version = "0.5", features = ["async_tokio"] }

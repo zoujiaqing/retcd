@@ -49,6 +49,13 @@ async fn a_blocked_start_fails_livez_and_a_working_one_does_not() {
     let _early = fastetcd_server::metrics::spawn_early_server(port, status.clone());
     let base = format!("http://{port}");
 
+    if !cfg!(target_os = "linux") {
+        // With no per-thread /proc, the sampler explicitly fails open.
+        assert!(stalls_within(&status, STALL * 2).await.is_none());
+        assert_eq!(livez(&base).await.0, 200);
+        return;
+    }
+
     // 1. Blocked: the start does nothing at all. The sampler keeps
     //    reading /proc and the listener is up, and still it stalls.
     let stalled = stalls_within(&status, STALL * 4).await;

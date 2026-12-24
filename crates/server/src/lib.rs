@@ -53,3 +53,4 @@ pub mod version_gate;
 pub mod watch;
 
 pub use state::ServerState;
+pub mod wire;

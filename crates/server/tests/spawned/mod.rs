@@ -42,6 +42,13 @@ fn tail(path: &Path) -> String {
 }
 
 /// A random loopback address other than 127.0.0.1.
+#[cfg(not(target_os = "linux"))]
+pub fn random_loopback() -> String {
+    // Darwin binds only configured aliases. The port is still kernel-assigned.
+    "127.0.0.1".into()
+}
+
+#[cfg(target_os = "linux")]
 pub fn random_loopback() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
@@ -68,6 +75,8 @@ pub async fn spawn_fastetcd(args: &[&std::ffi::OsStr]) -> Spawned {
         let log = log_dir.join(format!("fastetcd-{attempt}.log"));
         let out = std::fs::File::create(&log).unwrap();
         let mut child = Command::new(env!("CARGO_BIN_EXE_fastetcd"))
+            // Log assertions must observe the binary default, even if the developer exports RUST_LOG.
+            .env_remove("RUST_LOG")
             .args(args)
             .arg("--listen-client-urls")
             .arg(format!("http://{host}:{client_port}"))

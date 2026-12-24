@@ -152,6 +152,15 @@ mod tests {
         assert_eq!(parse_max_fds(limits), Some(65536));
     }
 
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn absent_proc_is_not_an_error() {
+        if !std::path::Path::new("/proc/self/stat").exists() {
+            assert!(read().is_none());
+        }
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn reads_this_process() {
         let r = read().expect("/proc on linux");

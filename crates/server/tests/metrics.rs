@@ -52,7 +52,11 @@ async fn metrics_endpoint_exposes_etcd_compatible_names() {
         .expect("an RSS sample")
         .parse()
         .unwrap();
-    assert!(rss > 1e6, "RSS {rss}");
+    if cfg!(target_os = "linux") {
+        assert!(rss > 1e6, "RSS {rss}");
+    } else {
+        assert_eq!(rss, 0.0, "unsupported process counters stay unset");
+    }
 }
 
 // Pull the inner state out of the test handles. ServerState isn't

@@ -1,0 +1,11 @@
+.git
+target
+**/target
+default.retcd
+*.redb
+*.wal
+*.key
+*.pem
+.env*
+secrets
+credentials

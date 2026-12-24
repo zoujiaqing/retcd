@@ -1,4 +1,5 @@
 [package]
+default-run = "retcd"
 name = "fastetcd-server"
 version.workspace = true
 edition.workspace = true
@@ -6,13 +7,16 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "fastetcd server binary: gRPC frontend + Raft node + storage."
+description = "retcd: msgtrans frontend, OpenRaft and MVCC storage."
 
 [[bin]]
 name = "fastetcd"
 path = "src/main.rs"
 
 [dependencies]
+msgtrans = { version = "=2.0.0", default-features = false, features = ["tcp"] }
+async-trait = "0.1"
+tower = { version = "0.5", features = ["util"] }
 tokio.workspace = true
 tokio-stream.workspace = true
 futures.workspace = true
@@ -68,87 +72,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # Test certificates for the peer TLS tests (#23), generated per run.
 rcgen = "0.13"
 
-# ---------------------------------------------------------------
-# Packaging (cargo-deb / cargo-generate-rpm). Built with:
-#   cargo build --release --workspace --target x86_64-unknown-linux-musl
-#   cargo deb -p fastetcd-server --no-build --target x86_64-unknown-linux-musl
-#   cargo generate-rpm -p crates/server --target x86_64-unknown-linux-musl
-# Bundles all three binaries (server, ctl, migrate) plus the
-# systemd unit under the single "fastetcd" package name.
-#
-# Binaries are built against musl (static-pie, zero dynamic libs —
-# verified with `ldd`/`file`) rather than glibc specifically so the
-# same package installs on any x86_64 Linux regardless of the host
-# glibc version: a glibc-linked build on this box's Fedora 43 would
-# bake in symbol versions (e.g. recent GLIBC_2.4x) newer than what
-# ships on common Debian/Ubuntu LTS targets, breaking the .deb on
-# exactly the systems it's meant for.
-#
-# Asset/script paths differ between the two tools: cargo-deb
-# resolves them relative to this crate's manifest dir (hence the
-# `../../`), cargo-generate-rpm relative to the invocation cwd
-# (workspace root).
-# ---------------------------------------------------------------
 
-[package.metadata.deb]
-name = "fastetcd"
-maintainer = "fastetcd contributors"
-copyright = "2026, fastetcd contributors"
-extended-description = """\
-fastetcd is a Rust implementation of the etcd v3 wire protocol, \
-wire-compatible with unmodified etcd v3 gRPC clients. Multi-node \
-Raft consensus (openraft) from the start, pluggable storage \
-engines (redb / io_uring), and predictable low-overhead latency."""
-section = "admin"
-priority = "optional"
-# Statically linked (musl) — no dynamic library dependencies to
-# auto-detect, and dpkg-shlibdeps isn't available when cross-
-# building on a non-Debian host anyway.
-depends = ""
-maintainer-scripts = "../../deploy/packaging/debian"
-assets = [
-    ["target/release/fastetcd", "usr/bin/", "755"],
-    ["target/release/fastetcd-ctl", "usr/bin/", "755"],
-    ["target/release/fastetcd-migrate", "usr/bin/", "755"],
-    ["../../deploy/systemd/fastetcd.service", "lib/systemd/system/fastetcd.service", "644"],
-    ["../../deploy/systemd/fastetcd.conf.example", "usr/share/doc/fastetcd/fastetcd.conf.example", "644"],
-    ["../../README.md", "usr/share/doc/fastetcd/README.md", "644"],
-]
-
-[package.metadata.generate-rpm]
-name = "fastetcd"
-license = "Apache-2.0"
-summary = "Rust implementation of the etcd v3 wire protocol"
-# Statically linked (musl); nothing to auto-detect.
-auto-req = "disabled"
-assets = [
-    { source = "target/x86_64-unknown-linux-musl/release/fastetcd", dest = "/usr/bin/fastetcd", mode = "755" },
-    { source = "target/x86_64-unknown-linux-musl/release/fastetcd-ctl", dest = "/usr/bin/fastetcd-ctl", mode = "755" },
-    { source = "target/x86_64-unknown-linux-musl/release/fastetcd-migrate", dest = "/usr/bin/fastetcd-migrate", mode = "755" },
-    { source = "deploy/systemd/fastetcd.service", dest = "/usr/lib/systemd/system/fastetcd.service", mode = "644" },
-    { source = "deploy/systemd/fastetcd.conf.example", dest = "/usr/share/doc/fastetcd/fastetcd.conf.example", mode = "644" },
-    { source = "README.md", dest = "/usr/share/doc/fastetcd/README.md", mode = "644", doc = true },
-]
-# rpm scriptlets (cargo-generate-rpm builds the package directly, it
-# does not go through rpmbuild, so %systemd_post-style macros are
-# not available — the equivalent shell is inlined here instead).
-post_install_script = """
-getent group fastetcd >/dev/null || groupadd --system fastetcd
-getent passwd fastetcd >/dev/null || useradd --system --gid fastetcd \\
-  --home-dir /var/lib/fastetcd --no-create-home --shell /sbin/nologin fastetcd
-mkdir -p /var/lib/fastetcd /etc/fastetcd
-chown fastetcd:fastetcd /var/lib/fastetcd
-systemctl daemon-reload >/dev/null 2>&1 || :
-systemctl enable --now fastetcd.service >/dev/null 2>&1 || :
-"""
-pre_uninstall_script = """
-if [ $1 -eq 0 ]; then
-  systemctl --no-reload disable --now fastetcd.service >/dev/null 2>&1 || :
-fi
-"""
-post_uninstall_script = """
-systemctl daemon-reload >/dev/null 2>&1 || :
-if [ $1 -ge 1 ]; then
-  systemctl try-restart fastetcd.service >/dev/null 2>&1 || :
-fi
-"""
+[[bin]]
+name = "retcd"
+path = "src/retcd.rs"

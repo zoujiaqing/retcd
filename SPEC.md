@@ -1,0 +1,48 @@
+# retcd v1 · Neton 1.2.0 控制面
+
+retcd 是独立服务。继承 fastetcd 的 OpenRaft、MVCC、持久化、租约和内部节点通信。保留原存储格式与版权。客户端入口只用 msgtrans 2 的 TCP Request/Response，内部调用同一组已鉴权的服务方法，禁止回环代理、旁路写存储或双写。旧客户端互操作测试单独运行。首版只允许回环明文，远程部署须补齐受认证的加密传输，不得静默降级。
+
+## 协议
+
+bizType 1 表示 v1。关联与分帧由 msgtrans 负责。UTF-8 JSON 请求含 op、body 和可选 token。body 复用已有消息字段，bytes 用标准 Base64，64 位整数输出十进制字符串。响应互斥含 result 或 error（code 数值、message 文本）。未知版本或操作、非法输入显式失败。请求、响应和等待时间均有上限，超时写入结果未知，调用端不得自动重试。
+
+- kv.range、kv.put、kv.deleterange、kv.txn、kv.compaction 共享 MVCC 修订号。默认线性读，事务比较失败返回 succeeded=false。
+- lease.grant、lease.keepalive、lease.timetolive、lease.revoke、lease.leases 使用真实租约 ID。断连不撤销，心跳不续租，过期由集群裁定。
+- watch 从 start_revision（含）等待一个完整变更批次，空闲超时可用同一游标继续。快照 R 后请求 R+1，仅处理完整批次后推进。压缩或溢出要求重新读取快照，禁止跳过事件。等待与续约使用独立连接。
+
+## Neton
+
+可选 neton-retcd 通过 msgtrans-kotlin 连接，不把协议依赖放进 core。按环境隔离键前缀，实例使用租约键。配置在同一事务中创建不可变版本并切换 current。复用 ExternalConfigSource、ConfigRef 和 ServiceAddressSource。控制面故障须与权威空集合区分，坏配置保留最后有效版本。业务不依赖 retcd revision 或传输类型。
+
+## v1 字段与上限
+
+消息例子（bizType=1，request ID 由 msgtrans 生成）
+
+    {"op":"kv.range","body":{"key":"YQ=="}}
+    {"result":{"header":{"revision":"12"},"kvs":[{"key":"YQ==","value":"Yg==","mod_revision":"12"}]}}
+    {"error":{"code":12,"message":"unsupported operation"}}
+
+外层只接受 op、body、token。body 为对象，字段沿用 crates/proto 中的 protobuf JSON 映射，默认值可省略。token 只用于服务鉴权，不在失败消息中回显。业务请求及最终响应各限 1 MiB，按编码后字节数计算。连接最多 128，收发保留缓冲各限 2 MiB。请求处理时限 4 秒，Native 端请求上限 6 秒。忽略 OneWay，不派发写操作。
+
+| code | 处理方式 |
+| --- | --- |
+| 3 | 请求无效。沿用现有身份检查，启用鉴权后缺少身份也属于此类 |
+| 4 | 等待超时。Watch 用原游标继续，写操作需先核实结果 |
+| 7 / 16 | 权限不足 / 令牌无效 |
+| 8 | 超限。缩小查询范围，写操作不得推断未提交 |
+| 12 | 未支持的版本或操作 |
+| 13 / 14 | 响应异常 / 正在排空 |
+
+管理命令来自显式白名单。支持 auth.authenticate、auth.enable、auth.disable、auth.status、auth.user.*、auth.role.*、cluster.member.*、maintenance 的一元操作，具体集合见 crates/server/src/wire.rs。权限检查复用现有服务。内部节点管理与快照流不向 v1 客户端开放。独立监控端口提供 /livez、/readyz 和 /metrics。监控线程对完整路由持弱引用，避免延长存储生命周期。
+
+### Watch 与配置
+
+    {"op":"watch","body":{"create_request":{"key":"YQ==","start_revision":"13"}}}
+
+一次请求只接收一个 create_request。禁止 fragment 和 progress_notify。跳过 created 确认，返回首个事件批次或 canceled。压缩后读取权威快照，重新以快照版本加一订阅。Neton 的 changes 仅发送刷新提示，每轮重读 current 所在快照，并从 R+1 等待。提示允许合并，不能当作可靠事件消费。读取配置与续约不共用 Watch 连接。
+
+配置键为 /neton/{namespace}/config/{service}/current 和 releases/{id}（同级）。一次 txn 校验 current 值和新 ID 不存在，同时写入完整 JSON 文件组和新指针。首次发布比较 current 的 version=0。回滚生成新 ID。服务键为 /neton/{namespace}/services/{service}/{instance}，值为 IP 字面量，服务端口由调用端统一配置。前缀只做命名隔离，权限隔离要求单独配置 RBAC。注册附带租约，withRegistration 每约 TTL/3 续期，续期失败取消工作，退出尝试撤销。网络故障时最终以租约过期为准。
+
+### 就绪与停机
+
+retcd 启动先开放独立的监控端口，/readyz 保持未就绪。msgtrans 完成本地 TCP 会话接入后才安装完整健康路由，再由现有 Raft 就绪条件裁定。10 秒内无法确认接入则停止启动。SIGTERM 先排空 msgtrans 并释放分发入口，再停 Raft 并同步 MVCC。监控线程不得持有超出服务生命周期的数据库强引用。通过同目录重启和检查日志同时验证数据与关闭状态。

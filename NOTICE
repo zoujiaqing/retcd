@@ -1,0 +1,6 @@
+retcd
+Derived from glennswest/fastetcd, Apache-2.0, base revision 7ee8a0725709c2878bb9b42bc56348875565f6eb.
+Original work by the fastetcd contributors. Changes by retcd contributors include
+the client transport, lifecycle, packaging and portable test infrastructure.
+See vendor/openraft/FASTETCD.md for the inherited OpenRaft patch.
+The source tree retains upstream notices and protocol definitions.

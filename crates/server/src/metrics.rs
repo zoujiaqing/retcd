@@ -1047,13 +1047,14 @@ pub fn spawn_early_server(addr: SocketAddr, status: Arc<crate::startup::StartupS
     // the main runtime, where the full routes ran before.
     let main = tokio::runtime::Handle::current();
     let app = {
-        let (full, status) = (full.clone(), status.clone());
+        // The detached monitor may outlive the runtime. Its listener must
+        // not pin ServerState (and redb) after EarlyServer is dropped.
+        let (full, status) = (Arc::downgrade(&full), status.clone());
         axum::Router::new().fallback(move |req: axum::extract::Request| {
             let (full, status, main) = (full.clone(), status.clone(), main.clone());
             async move {
-                match full.get() {
-                    Some(router) => {
-                        let mut router = router.clone();
+                match full.upgrade().and_then(|routes| routes.get().cloned()) {
+                    Some(mut router) => {
                         let call = main.spawn(async move {
                             match tonic::codegen::Service::call(&mut router, req).await {
                                 Ok(response) => response,

@@ -45,3 +45,4 @@ temp/
 **/_generated/
 .protoc/
 test/.stage/
+/default.retcd/
