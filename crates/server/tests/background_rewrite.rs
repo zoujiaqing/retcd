@@ -7,9 +7,9 @@ mod spawned;
 
 use std::time::Duration;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_server::space::{RewriteConfig, SpaceConfig};
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_server::space::{RewriteConfig, SpaceConfig};
 
 use common::start_test_server_with_space;
 
@@ -69,7 +69,7 @@ async fn a_fragmented_store_is_rewritten_while_it_serves() {
             n
         })
     };
-    fastetcd_server::space::rewrite_if_due(&h.state, &config()).await.unwrap();
+    koris_server::space::rewrite_if_due(&h.state, &config()).await.unwrap();
     let written = traffic.await.unwrap();
     let r = &h.state.space.rewrites;
     assert_eq!(r.ok.load(std::sync::atomic::Ordering::Relaxed), 1, "the rewrite was not due or did not run");
@@ -104,14 +104,14 @@ async fn a_fragmented_store_is_rewritten_while_it_serves() {
     assert_eq!(count(b"live", b"livf").await, written, "every write during the rewrite");
 
     // Not due again: the file is compact now.
-    fastetcd_server::space::rewrite_if_due(&h.state, &config()).await.unwrap();
+    koris_server::space::rewrite_if_due(&h.state, &config()).await.unwrap();
     assert_eq!(r.ok.load(std::sync::atomic::Ordering::Relaxed), 1);
 
     // The metrics say what it did.
     let listener = tokio::net::TcpListener::bind((spawned::random_loopback(), 0)).await.unwrap();
     let bound = listener.local_addr().unwrap();
     drop(listener);
-    fastetcd_server::metrics::spawn_server(bound, fastetcd_server::metrics::Metrics::new(), h.state.clone());
+    koris_server::metrics::spawn_server(bound, koris_server::metrics::Metrics::new(), h.state.clone());
     let url = format!("http://{bound}/metrics");
     let mut body = String::new();
     for _ in 0..50 {
@@ -127,7 +127,7 @@ async fn a_fragmented_store_is_rewritten_while_it_serves() {
 
 #[test]
 fn when_a_rewrite_is_due() {
-    use fastetcd_server::space::rewrite_decision;
+    use koris_server::space::rewrite_decision;
     let cfg = config().rewrite;
     let mib = 1u64 << 20;
     // 100 MiB file, 30 live: 70% free.
@@ -147,7 +147,7 @@ fn when_a_rewrite_is_due() {
 /// after it is below the alarm's clear mark.
 #[test]
 fn under_pressure_a_rewrite_is_admitted_when_the_copy_fits_on_the_filesystem() {
-    use fastetcd_server::space::{pressure_rewrite_decision, rewrite_decision};
+    use koris_server::space::{pressure_rewrite_decision, rewrite_decision};
     let cfg = config();
     let mib = 1u64 << 20;
     // A 1000 MiB volume, 960 used (96%: above the 95% alarm); the data
@@ -198,12 +198,12 @@ async fn a_reclaim_under_the_alarm_rewrites_when_the_copy_fits_on_the_filesystem
     assert!(stats.fs_total_bytes > 0, "the build VM's filesystem is probed: {stats:?}");
 
     let ok = || h.state.space.rewrites.ok.load(std::sync::atomic::Ordering::Relaxed);
-    fastetcd_server::space::rewrite_if_due(&h.state, &cfg).await.unwrap();
+    koris_server::space::rewrite_if_due(&h.state, &cfg).await.unwrap();
     assert_eq!(ok(), 0, "the background check admitted a copy above the high-water mark");
 
     let engine = h.state.sm.mvcc().engine().clone();
     let before = engine.size_on_disk().await.unwrap();
-    fastetcd_server::space::reclaim(&h.state, &cfg).await.unwrap();
+    koris_server::space::reclaim(&h.state, &cfg).await.unwrap();
     let after = engine.size_on_disk().await.unwrap();
     eprintln!("data file {before} -> {after} bytes; usage after {:?}", engine.usage().await.unwrap());
     assert_eq!(ok(), 1, "the reclaim under the alarm did not rewrite");
@@ -218,7 +218,7 @@ async fn a_reclaim_under_the_alarm_rewrites_when_the_copy_fits_on_the_filesystem
 }
 
 /// Each table's records and key + value bytes.
-async fn tables(engine: &std::sync::Arc<dyn fastetcd_storage::KvStore>) -> Vec<(String, usize, usize)> {
+async fn tables(engine: &std::sync::Arc<dyn koris_storage::KvStore>) -> Vec<(String, usize, usize)> {
     let snap = engine.snapshot().await.unwrap();
     let mut out = Vec::new();
     for name in snap.table_names().await.unwrap() {

@@ -14,11 +14,11 @@
 mod common;
 use common::start_test_server_full;
 
-use fastetcd_proto::authpb;
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::auth_client::AuthClient;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::lease_client::LeaseClient;
+use koris_proto::authpb;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::auth_client::AuthClient;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::lease_client::LeaseClient;
 use pb::request_op::Request as Op;
 use tonic::metadata::MetadataValue;
 use tonic::transport::Channel;

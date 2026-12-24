@@ -19,7 +19,7 @@
 //!   `--backup-dir` backups, `crate::backup`) in 64 KiB chunks, which
 //!   `fastetcd restore` restores (fastetcd#61).
 //! - `MoveLeader` — hands leadership to a voter once its log matches the
-//!   leader's (`fastetcd_raft::leader_transfer`, #57), with etcd's errors.
+//!   leader's (`koris_raft::leader_transfer`, #57), with etcd's errors.
 //! - `Downgrade` — VALIDATE checks a fastetcd target version against the
 //!   versions this cluster cannot go back below (`crate::downgrade`,
 //!   #192); ENABLE and CANCEL are refused: there is no cluster version to
@@ -28,8 +28,8 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::maintenance_server::Maintenance;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::maintenance_server::Maintenance;
 use sha2::{Digest, Sha256};
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
@@ -328,7 +328,7 @@ impl Maintenance for MaintenanceService {
         // etcd's timeout: its request timeout, 5 s + 2x the election timeout.
         let timeout = std::time::Duration::from_secs(5)
             + std::time::Duration::from_millis(2 * self.state.raft.config().election_timeout_min);
-        fastetcd_raft::leader_transfer::move_leader(
+        koris_raft::leader_transfer::move_leader(
             &self.state.raft,
             &self.state.forwarder,
             self.state.proposer.as_ref(),
@@ -363,7 +363,7 @@ async fn hash_kv_table(
     state: &ServerState,
     revision: i64,
 ) -> Result<(i64, u32), Box<dyn std::error::Error + Send + Sync>> {
-    use fastetcd_storage::mvcc::KvRecord;
+    use koris_storage::mvcc::KvRecord;
     use std::ops::Bound;
 
     let engine = state.sm.mvcc().engine().clone();
@@ -441,8 +441,8 @@ impl std::io::Write for SnapshotChunks {
 /// etcd's answers for a MoveLeader that did not move leadership
 /// (`rpctypes`: `ErrGRPCNotLeader`, `ErrGRPCBadLeaderTransferee`,
 /// `ErrGRPCTimeoutLeaderTransfer`).
-fn move_leader_status(e: fastetcd_raft::leader_transfer::TransferError) -> Status {
-    use fastetcd_raft::leader_transfer::TransferError as E;
+fn move_leader_status(e: koris_raft::leader_transfer::TransferError) -> Status {
+    use koris_raft::leader_transfer::TransferError as E;
     match e {
         E::NotLeader => Status::failed_precondition(crate::etcd_errors::NOT_LEADER),
         E::BadTransferee(why) => {

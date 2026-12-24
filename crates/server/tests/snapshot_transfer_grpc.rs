@@ -13,18 +13,18 @@ use tempfile::TempDir;
 use tokio::sync::RwLock;
 use tokio::time::{sleep, Instant};
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_proto::fastetcd_raft::raft_peer_server::RaftPeerServer;
-use fastetcd_raft::wal_log_store::{wal_dir, WalLogOptions, WalLogStore};
-use fastetcd_raft::network::{GrpcNetworkFactory, PeerEndpoints, RaftPeerService};
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_server::kv::KvService;
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_proto::koris_raft::raft_peer_server::RaftPeerServer;
+use koris_raft::wal_log_store::{wal_dir, WalLogOptions, WalLogStore};
+use koris_raft::network::{GrpcNetworkFactory, PeerEndpoints, RaftPeerService};
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_server::kv::KvService;
+use koris_server::ServerState;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 const KEYS: usize = 200;
 
@@ -41,7 +41,7 @@ struct Node {
 async fn start_node(id: NodeId) -> Node {
     let dir = tempfile::tempdir().unwrap();
     let snap_dir = dir.path().join("snapshots");
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(dir.path().join("data.redb")).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     let sm = FastetcdStateMachine::open(mvcc.clone(), &snap_dir).await.unwrap();
@@ -78,7 +78,7 @@ async fn start_node(id: NodeId) -> Node {
         .await
         .unwrap();
 
-    let forwarder = fastetcd_raft::WriteForwarder::new(peers.clone());
+    let forwarder = koris_raft::WriteForwarder::new(peers.clone());
     let state = Arc::new(ServerState::new(
         raft.clone(),
         sm,
@@ -94,7 +94,7 @@ async fn start_node(id: NodeId) -> Node {
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(RaftPeerServer::new(peer_service)
-                .max_decoding_message_size(fastetcd_raft::network::PEER_MAX_DECODE_BYTES))
+                .max_decoding_message_size(koris_raft::network::PEER_MAX_DECODE_BYTES))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(peer_listener))
             .await
             .unwrap();
@@ -161,7 +161,7 @@ async fn a_late_learner_is_caught_up_by_a_file_backed_snapshot() {
     let now = 1_700_000_000;
     leader
         .raft
-        .client_write(fastetcd_raft::FastetcdLogEntry::LeaseGrant { id: 4242, ttl_secs: 600, now_unix: now })
+        .client_write(koris_raft::FastetcdLogEntry::LeaseGrant { id: 4242, ttl_secs: 600, now_unix: now })
         .await
         .unwrap();
     let mut kv = KvClient::connect(leader.client_endpoint.clone()).await.unwrap();

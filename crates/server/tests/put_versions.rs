@@ -7,7 +7,7 @@ use std::time::Duration;
 
 mod spawned;
 
-use fastetcd_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb as pb;
 mod native_client;
 use native_client::KvClient;
 
@@ -40,7 +40,7 @@ async fn put_versions_a_put_after_a_compaction_gets_etcds_version() {
     let dir = tempfile::tempdir().unwrap();
     let args = [OsStr::new("--data-dir"), dir.path().as_os_str()];
     {
-        let mut member = spawned::spawn_retcd(&args).await;
+        let mut member = spawned::spawn_koris(&args).await;
         wait_for_line(&member, SWITCHED).await;
         let mut kv = KvClient::connect(member.client_url()).await.unwrap();
         let mut revs = Vec::new();
@@ -73,7 +73,7 @@ async fn put_versions_a_put_after_a_compaction_gets_etcds_version() {
         member.child.kill().await.unwrap();
     }
     // Restarted: the WAL replays the same versions and the rule holds.
-    let member = spawned::spawn_retcd(&args).await;
+    let member = spawned::spawn_koris(&args).await;
     let mut kv = KvClient::connect(member.client_url()).await.unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {

@@ -1,4 +1,4 @@
-//! retcd v1. The router is an in-process dispatcher. No HTTP socket is opened.
+//! koris v1. The router is an in-process dispatcher. No HTTP socket is opened.
 use axum::{body::Body, http::Request, Router};
 use http_body_util::BodyExt;
 use msgtrans::{

@@ -7,8 +7,8 @@ use std::ops::Bound;
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_storage::kvstore::{KvStore, Snapshot, WriteBatch, WriteOptions};
-use fastetcd_storage::redb_engine::{rewrite_path, RedbEngine};
+use koris_storage::kvstore::{KvStore, Snapshot, WriteBatch, WriteOptions};
+use koris_storage::redb_engine::{rewrite_path, RedbEngine};
 
 const KV: &str = "mvcc_kv";
 const META: &str = "mvcc_meta";
@@ -145,7 +145,7 @@ async fn a_snapshot_install_during_the_copy_abandons_it() {
     };
     tokio::time::sleep(Duration::from_millis(50)).await;
     let (tx, rx) = std::sync::mpsc::channel();
-    tx.send(Ok(fastetcd_storage::kvstore::BatchOp::Put {
+    tx.send(Ok(koris_storage::kvstore::BatchOp::Put {
         table: KV.into(),
         key: b"installed".to_vec(),
         value: b"1".to_vec(),

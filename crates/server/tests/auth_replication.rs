@@ -21,28 +21,28 @@ use tokio::time::{sleep, Instant};
 use tonic::metadata::MetadataValue;
 use tonic::{Code, Request, Response, Status};
 
-use fastetcd_proto::authpb;
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::auth_client::AuthClient;
-use fastetcd_proto::etcdserverpb::auth_server::AuthServer;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_proto::fastetcd_admin as apb;
-use fastetcd_proto::fastetcd_admin::fastetcd_admin_client::FastetcdAdminClient;
-use fastetcd_proto::fastetcd_admin::fastetcd_admin_server::FastetcdAdminServer;
-use fastetcd_proto::fastetcd_raft as rpb;
-use fastetcd_proto::fastetcd_raft::raft_peer_server::{RaftPeer, RaftPeerServer};
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::network::{GrpcNetworkFactory, PeerEndpoints, RaftPeerService};
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_server::auth::{AuthInterceptor, AuthService};
-use fastetcd_server::auth_sync::AdminService;
-use fastetcd_server::kv::KvService;
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::auth::AuthOp;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::authpb;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::auth_client::AuthClient;
+use koris_proto::etcdserverpb::auth_server::AuthServer;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_proto::fastetcd_admin as apb;
+use koris_proto::fastetcd_admin::fastetcd_admin_client::FastetcdAdminClient;
+use koris_proto::fastetcd_admin::fastetcd_admin_server::FastetcdAdminServer;
+use koris_proto::koris_raft as rpb;
+use koris_proto::koris_raft::raft_peer_server::{RaftPeer, RaftPeerServer};
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::network::{GrpcNetworkFactory, PeerEndpoints, RaftPeerService};
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_server::auth::{AuthInterceptor, AuthService};
+use koris_server::auth_sync::AdminService;
+use koris_server::kv::KvService;
+use koris_server::ServerState;
+use koris_storage::mvcc::auth::AuthOp;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 const READ: i32 = 0;
 
@@ -161,7 +161,7 @@ impl RaftPeer for LaggingPeer {
 
 async fn start_node(id: NodeId, opts: Opts) -> Node {
     let dir = tempfile::tempdir().unwrap();
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(dir.path().join("data.redb")).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     let sm = FastetcdStateMachine::open(mvcc, dir.path().join("snapshots")).await.unwrap();
@@ -191,7 +191,7 @@ async fn start_node(id: NodeId, opts: Opts) -> Node {
     )
     .await
     .unwrap();
-    let forwarder = fastetcd_raft::WriteForwarder::new(peers.clone());
+    let forwarder = koris_raft::WriteForwarder::new(peers.clone());
     let state = Arc::new(ServerState::new(raft.clone(), sm, 7, id, forwarder));
 
     let peer_service = RaftPeerService::new(raft.clone(), state.sm.mvcc().clone());
@@ -203,21 +203,21 @@ async fn start_node(id: NodeId, opts: Opts) -> Node {
             let peer = LaggingPeer { inner: peer_service, lag: std::sync::Mutex::new((opts.lag_auth_sync, None)) };
             tonic::transport::Server::builder()
                 .add_service(RaftPeerServer::new(peer)
-                .max_decoding_message_size(fastetcd_raft::network::PEER_MAX_DECODE_BYTES))
+                .max_decoding_message_size(koris_raft::network::PEER_MAX_DECODE_BYTES))
                 .serve_with_incoming(incoming)
                 .await
                 .unwrap();
         } else if opts.older {
             tonic::transport::Server::builder()
                 .add_service(RaftPeerServer::new(OlderPeer(peer_service))
-                .max_decoding_message_size(fastetcd_raft::network::PEER_MAX_DECODE_BYTES))
+                .max_decoding_message_size(koris_raft::network::PEER_MAX_DECODE_BYTES))
                 .serve_with_incoming(incoming)
                 .await
                 .unwrap();
         } else {
             tonic::transport::Server::builder()
                 .add_service(RaftPeerServer::new(peer_service)
-                .max_decoding_message_size(fastetcd_raft::network::PEER_MAX_DECODE_BYTES))
+                .max_decoding_message_size(koris_raft::network::PEER_MAX_DECODE_BYTES))
                 .serve_with_incoming(incoming)
                 .await
                 .unwrap();

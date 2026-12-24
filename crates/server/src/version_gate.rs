@@ -6,7 +6,7 @@
 //! log replay) fails at that entry and it stops, and a voter that stops
 //! costs the quorum. So before a txn that nests is proposed, every other
 //! member (voters and learners) is asked `ConfirmLeader`, which answers
-//! with its version (`fastetcd_raft::version_gate`); all at 1.22 or later
+//! with its version (`koris_raft::version_gate`); all at 1.22 or later
 //! opens the gate for that membership, and a membership change closes it
 //! again. Flat txns never wait on it.
 //!
@@ -14,8 +14,8 @@
 //! applied cannot read the log either; `MemberAdd` refuses only members
 //! older than 1.10 (#77, #134). Do not add one (03-deploy).
 
-use fastetcd_raft::version_gate::GateError;
-pub use fastetcd_raft::version_gate::{parse_version, MembersAtLeast, Version};
+use koris_raft::version_gate::GateError;
+pub use koris_raft::version_gate::{parse_version, MembersAtLeast, Version};
 use tonic::Status;
 
 use crate::state::ServerState;

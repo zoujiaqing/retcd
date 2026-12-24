@@ -3409,7 +3409,7 @@ mod tests {
     }
 
     /// A key imported with etcd's version and one revision (as
-    /// `fastetcd-migrate` writes it) continues from that version.
+    /// `koris-migrate` writes it) continues from that version.
     #[tokio::test]
     async fn put_versions_continue_an_imported_version() {
         let (_d, s) = open_mvcc().await;

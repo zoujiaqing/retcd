@@ -17,14 +17,14 @@ mod spawned;
 
 mod native_client;
 use native_client::KvClient;
-use fastetcd_proto::etcdserverpb::{PutRequest, RangeRequest};
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::etcdserverpb::{PutRequest, RangeRequest};
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 const KEYS: i64 = 100;
 
 async fn start(dir: &Path) -> (spawned::Spawned, KvClient) {
-    let member = spawned::spawn_retcd(&[std::ffi::OsStr::new("--data-dir"), dir.as_os_str()]).await;
+    let member = spawned::spawn_koris(&[std::ffi::OsStr::new("--data-dir"), dir.as_os_str()]).await;
     let url = member.client_url();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     loop {

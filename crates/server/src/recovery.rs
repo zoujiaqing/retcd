@@ -40,9 +40,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use fastetcd_raft::types::NodeId;
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, StorageError, WriteBatch, WriteOptions};
+use koris_raft::types::NodeId;
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, StorageError, WriteBatch, WriteOptions};
 
 use crate::backup;
 use crate::cluster_id::TABLE_NODE_META;
@@ -117,7 +117,7 @@ pub async fn open_or_recover(
         anyhow::bail!(
             "the data file {} is corrupt ({reason}) and --on-corruption=refuse is set. \
              The file is left untouched. To recover, stop fastetcd, move the file aside, and \
-             restore a backup with `fastetcd restore <backup>`.",
+             restore a backup with `koris restore <backup>`.",
             data_file.display()
         );
     }
@@ -127,7 +127,7 @@ pub async fn open_or_recover(
     let Some(backup_dir) = &opts.backup_dir else {
         anyhow::bail!(
             "the data file {} is corrupt ({reason}) and there is no --backup-dir to restore \
-             from. The file is left untouched. Restore a backup with `fastetcd restore \
+             from. The file is left untouched. Restore a backup with `koris restore \
              <backup>`, or move the file aside to start this node empty (all data is lost).",
             data_file.display()
         );
@@ -169,7 +169,7 @@ pub async fn open_or_recover(
     // The backup can predate a join (fastetcd#225): the raft WAL and
     // snapshots are separate files, and record every membership the
     // node took part in since its last snapshot.
-    match fastetcd_raft::wal_log_store::durable_membership(data_dir) {
+    match koris_raft::wal_log_store::durable_membership(data_dir) {
         Ok(Some(m)) if m.nodes().any(|(id, _)| *id != opts.node_id) => {
             anyhow::bail!(multi_member_error(data_file, &reason, opts.node_id));
         }
@@ -178,7 +178,7 @@ pub async fn open_or_recover(
             "the data file {} is corrupt ({reason}), and this node's raft state, which says \
              whether other members have joined, cannot be read ({e}). Nothing is restored \
              automatically and the file is left untouched. If this node is the only member, \
-             restore a backup with `fastetcd restore <backup>`.",
+             restore a backup with `koris restore <backup>`.",
             data_file.display()
         ),
     }

@@ -13,11 +13,11 @@ mod common;
 
 use std::time::Duration;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::lease_client::LeaseClient;
-use fastetcd_proto::etcdserverpb::maintenance_client::MaintenanceClient;
-use fastetcd_server::space::{SpaceConfig, ERR_NO_SPACE};
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::lease_client::LeaseClient;
+use koris_proto::etcdserverpb::maintenance_client::MaintenanceClient;
+use koris_server::space::{SpaceConfig, ERR_NO_SPACE};
 
 use common::{start_test_server_full, start_test_server_with_space};
 

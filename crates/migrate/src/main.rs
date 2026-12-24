@@ -2,16 +2,16 @@ use std::path::PathBuf;
 
 use clap::Parser;
 
-use fastetcd_migrate::{migrate_snapshot_with_mode, MigrationMode};
+use koris_migrate::{migrate_snapshot_with_mode, MigrationMode};
 
 #[derive(Debug, Parser)]
-#[command(name = "fastetcd-migrate", version, about)]
+#[command(name = "koris-migrate", version, about)]
 struct Args {
     /// Path to the etcd v3 snapshot (BoltDB `.db` file).
     #[arg(long)]
     from: PathBuf,
 
-    /// Path to the fastetcd data directory to populate.
+    /// Path to the Koris data directory to populate.
     #[arg(long)]
     to: PathBuf,
 

@@ -11,24 +11,24 @@ use openraft::{Config, Raft};
 use tempfile::TempDir;
 use tokio::time::sleep;
 
-use fastetcd_proto::etcdserverpb::cluster_server::ClusterServer;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_proto::etcdserverpb::maintenance_server::MaintenanceServer;
-use fastetcd_proto::etcdserverpb::lease_server::LeaseServer;
-use fastetcd_proto::etcdserverpb::auth_server::AuthServer;
-use fastetcd_proto::etcdserverpb::watch_server::WatchServer;
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_server::cluster::ClusterService;
-use fastetcd_server::kv::KvService;
-use fastetcd_server::maintenance::MaintenanceService;
-use fastetcd_server::auth::{AuthInterceptor, AuthService};
-use fastetcd_server::lease::LeaseService;
-use fastetcd_server::watch::WatchService;
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::etcdserverpb::cluster_server::ClusterServer;
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_proto::etcdserverpb::maintenance_server::MaintenanceServer;
+use koris_proto::etcdserverpb::lease_server::LeaseServer;
+use koris_proto::etcdserverpb::auth_server::AuthServer;
+use koris_proto::etcdserverpb::watch_server::WatchServer;
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_server::cluster::ClusterService;
+use koris_server::kv::KvService;
+use koris_server::maintenance::MaintenanceService;
+use koris_server::auth::{AuthInterceptor, AuthService};
+use koris_server::lease::LeaseService;
+use koris_server::watch::WatchService;
+use koris_server::ServerState;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 #[derive(Clone)]
 pub struct NopNet;
@@ -129,11 +129,11 @@ pub async fn start_test_server_full() -> TestServerHandles {
 /// can drive the NOSPACE alarm (fastetcd#14). `None` means the default
 /// disabled guard, which is what every other test wants.
 pub async fn start_test_server_with_space(
-    space: Option<fastetcd_server::space::SpaceConfig>,
+    space: Option<koris_server::space::SpaceConfig>,
 ) -> TestServerHandles {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("kv.redb");
-    let engine: Arc<dyn fastetcd_storage::KvStore> = Arc::new(RedbEngine::open(&path).unwrap());
+    let engine: Arc<dyn koris_storage::KvStore> = Arc::new(RedbEngine::open(&path).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     let sm = FastetcdStateMachine::open(mvcc, dir.path().join("snapshots")).await.unwrap();
     let log = KvLogStore::new(engine);
@@ -156,12 +156,12 @@ pub async fn start_test_server_with_space(
     raft.initialize(members).await.unwrap();
     wait_for_leader(&raft).await;
 
-    let peers = fastetcd_raft::network::empty_peers();
-    let forwarder = fastetcd_raft::WriteForwarder::new(peers.clone());
+    let peers = koris_raft::network::empty_peers();
+    let forwarder = koris_raft::WriteForwarder::new(peers.clone());
     let mut state = ServerState::new(raft, sm, 7, 1, forwarder)
         .with_committed_index(log.committed_index());
     if let Some(cfg) = space {
-        state = state.with_space(Arc::new(fastetcd_server::space::SpaceGuard::new(
+        state = state.with_space(Arc::new(koris_server::space::SpaceGuard::new(
             dir.path().to_path_buf(),
             cfg,
         )));
@@ -170,7 +170,7 @@ pub async fn start_test_server_with_space(
     let _ = log;
 
     let kv = KvService::new(state.clone());
-    let directory: fastetcd_server::cluster::MemberDirectory =
+    let directory: koris_server::cluster::MemberDirectory =
         std::sync::Arc::new(tokio::sync::RwLock::new(std::collections::BTreeMap::new()));
     ClusterService::seed_self(
         &directory,
@@ -185,8 +185,8 @@ pub async fn start_test_server_with_space(
     let watch = WatchService::new(state.clone());
     let lease = LeaseService::new(state.clone());
     let auth = AuthService::new(state.clone());
-    let lock = fastetcd_server::concurrency::LockService::new(state.clone());
-    let election = fastetcd_server::concurrency::ElectionService::new(state.clone());
+    let lock = koris_server::concurrency::LockService::new(state.clone());
+    let election = koris_server::concurrency::ElectionService::new(state.clone());
     let interceptor = AuthInterceptor::new(state.auth.clone());
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -203,11 +203,11 @@ pub async fn start_test_server_with_space(
             ))
             .add_service(WatchServer::with_interceptor(watch, interceptor.clone()))
             .add_service(LeaseServer::with_interceptor(lease, interceptor.clone()))
-            .add_service(fastetcd_proto::v3lockpb::lock_server::LockServer::with_interceptor(
+            .add_service(koris_proto::v3lockpb::lock_server::LockServer::with_interceptor(
                 lock,
                 interceptor.clone(),
             ))
-            .add_service(fastetcd_proto::v3electionpb::election_server::ElectionServer::with_interceptor(
+            .add_service(koris_proto::v3electionpb::election_server::ElectionServer::with_interceptor(
                 election,
                 interceptor,
             ))
@@ -231,7 +231,7 @@ pub async fn start_test_server_with_space(
 /// tests don't have to sleep for a full second).
 pub async fn start_test_server_full_with_expiry_ticker() -> TestServerHandles {
     let h = start_test_server_full().await;
-    fastetcd_server::lease_expiry::spawn_with_tick(
+    koris_server::lease_expiry::spawn_with_tick(
         h.state.clone(),
         Duration::from_millis(200),
     );

@@ -6,9 +6,9 @@
 mod common;
 use common::start_test_server_full;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::lease_client::LeaseClient;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::lease_client::LeaseClient;
 use pb::request_op::Request as Op;
 use tonic::transport::Channel;
 use tonic::Code;
@@ -185,7 +185,7 @@ async fn a_lease_grant_with_ttl_0_gets_the_minimum_ttl() {
     let mut lease = LeaseClient::connect(h.endpoint.clone()).await.unwrap();
     for ttl in [0, -5] {
         let r = lease.lease_grant(pb::LeaseGrantRequest { ttl, id: 0 }).await.unwrap().into_inner();
-        assert_eq!(r.ttl, fastetcd_server::lease::MIN_LEASE_TTL_SECS, "TTL {ttl}");
+        assert_eq!(r.ttl, koris_server::lease::MIN_LEASE_TTL_SECS, "TTL {ttl}");
         assert!(r.id != 0);
     }
 }

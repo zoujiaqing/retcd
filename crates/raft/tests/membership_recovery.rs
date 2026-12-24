@@ -21,12 +21,12 @@ use openraft::{
 };
 use tempfile::tempdir;
 
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, WriteBatch, WriteOptions};
 
 async fn open_sm(path: &std::path::Path) -> (FastetcdStateMachine, MvccStore) {
     let engine: Arc<dyn KvStore> = Arc::new(RedbEngine::open(path).unwrap());
@@ -92,7 +92,7 @@ async fn recovers_membership_for_a_legacy_data_dir() {
         sm.recover_membership(config_membership(&[1, 2, 3]))
             .await
             .unwrap();
-        mvcc.write_format_version(fastetcd_storage::mvcc::store::FORMAT_VERSION)
+        mvcc.write_format_version(koris_storage::mvcc::store::FORMAT_VERSION)
             .await
             .unwrap();
     }
@@ -110,7 +110,7 @@ async fn recovers_membership_for_a_legacy_data_dir() {
         assert_eq!(voters, [1, 2, 3].into_iter().collect());
         assert_eq!(
             mvcc.read_format_version().await.unwrap(),
-            Some(fastetcd_storage::mvcc::store::FORMAT_VERSION),
+            Some(koris_storage::mvcc::store::FORMAT_VERSION),
             "format marker must be persisted so recovery does not re-run"
         );
     }

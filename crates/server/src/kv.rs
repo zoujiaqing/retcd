@@ -18,10 +18,10 @@
 
 use std::sync::Arc;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_server::Kv;
-use fastetcd_raft::{FastetcdLogEntry, FastetcdLogResponse};
-use fastetcd_storage::mvcc::{RangeResult, TxnOpResult, TxnResult};
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_server::Kv;
+use koris_raft::{FastetcdLogEntry, FastetcdLogResponse};
+use koris_storage::mvcc::{RangeResult, TxnOpResult, TxnResult};
 use tonic::{Request, Response, Status};
 
 use crate::authz::{authorize, authorize_all, Access, RequiredPerm, UserIdentity};
@@ -318,7 +318,7 @@ async fn serve_range(
     // CAS failures in read-modify-write loops (#10). `serializable=true`
     // opts out and reads local state directly, matching etcd.
     if !req.serializable {
-        let read = fastetcd_raft::ForwardedRead {
+        let read = koris_raft::ForwardedRead {
             key: req.key.clone(),
             range_end: req.range_end.clone(),
             // With a sort or a filter, the whole range: they apply here,
@@ -465,7 +465,7 @@ fn txn_responses(
     Ok(responses)
 }
 
-fn mvcc_error_to_status(e: fastetcd_storage::mvcc::MvccError) -> Status {
+fn mvcc_error_to_status(e: koris_storage::mvcc::MvccError) -> Status {
     // A refused request (a compacted or future revision, ...) gets
     // etcd's code and text: clientv3 recognises ErrCompacted by its
     // message (#49).

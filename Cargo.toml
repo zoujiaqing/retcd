@@ -23,7 +23,7 @@ version = "1.45.2"
 edition = "2021"
 rust-version = "1.82"
 license = "Apache-2.0"
-authors = ["retcd contributors", "fastetcd contributors"]
+authors = ["Koris contributors", "fastetcd contributors"]
 repository = "https://github.com/zoujiaqing/retcd"
 homepage = "https://github.com/zoujiaqing/retcd"
 
@@ -72,9 +72,9 @@ clap = { version = "4.5", features = ["derive", "env"] }
 sha2 = "0.10"
 
 # Internal crates
-fastetcd-proto = { path = "crates/proto" }
-fastetcd-storage = { path = "crates/storage" }
-fastetcd-raft = { path = "crates/raft" }
+koris-proto = { path = "crates/proto" }
+koris-storage = { path = "crates/storage" }
+koris-raft = { path = "crates/raft" }
 
 [profile.release]
 lto = "thin"

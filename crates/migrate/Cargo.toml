@@ -1,18 +1,18 @@
 [package]
-name = "fastetcd-migrate"
+name = "koris-migrate"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Import an etcd v3 BoltDB snapshot into fastetcd."
+description = "Import an etcd v3 BoltDB snapshot into Koris."
 
 [lib]
 path = "src/lib.rs"
 
 [[bin]]
-name = "fastetcd-migrate"
+name = "koris-migrate"
 path = "src/main.rs"
 
 [dependencies]
@@ -24,8 +24,8 @@ tracing-subscriber.workspace = true
 prost.workspace = true
 sha2.workspace = true
 
-fastetcd-storage.workspace = true
-fastetcd-proto.workspace = true
+koris-storage.workspace = true
+koris-proto.workspace = true
 
 [dev-dependencies]
 # Writes the tests' BoltDB fixtures. Reading is crate::bolt: bbolt-rs cannot

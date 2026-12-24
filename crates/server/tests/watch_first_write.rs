@@ -13,10 +13,10 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::StreamExt;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::watch_client::WatchClient;
-use fastetcd_server::watch::resync_count;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::watch_client::WatchClient;
+use koris_server::watch::resync_count;
 
 #[tokio::test]
 async fn the_first_write_on_a_new_store_needs_no_resync() {

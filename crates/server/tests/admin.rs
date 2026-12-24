@@ -6,10 +6,10 @@ use std::sync::Arc;
 use openraft::BasicNode;
 use tempfile::tempdir;
 
-use fastetcd_server::admin;
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::KvStore;
+use koris_server::admin;
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::KvStore;
 
 /// Write `keys` more puts into the data dir (creating it if needed) and
 /// return the resulting revision. Drops the engine before returning so
@@ -231,7 +231,7 @@ async fn upgrade_backups_are_rolled_off_oldest_first() {
 /// counting what the roll-off frees (fastetcd#163).
 #[test]
 fn a_backup_fits_only_below_the_high_water_mark() {
-    use fastetcd_storage::FsSpace;
+    use koris_storage::FsSpace;
     const MIB: u64 = 1 << 20;
     // A 1 GiB volume with 400 MiB used.
     let space = FsSpace { total: 1024 * MIB, available: 624 * MIB };

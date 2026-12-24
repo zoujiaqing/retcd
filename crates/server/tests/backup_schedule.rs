@@ -12,11 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_raft::types::NodeId;
-use fastetcd_server::backup::{self, BackupConfig, MembershipRoles, Scheduler};
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::KvStore;
+use koris_raft::types::NodeId;
+use koris_server::backup::{self, BackupConfig, MembershipRoles, Scheduler};
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::KvStore;
 
 struct Node {
     _tmp: tempfile::TempDir,

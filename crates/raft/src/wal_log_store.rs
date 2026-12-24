@@ -9,7 +9,7 @@
 //!
 //! Now:
 //!
-//! - **The log** is [`fastetcd_storage::raft_wal`]: records appended to
+//! - **The log** is [`koris_storage::raft_wal`]: records appended to
 //!   preallocated segment files. One writer thread takes whatever
 //!   openraft appended while the previous fsync ran and makes it durable
 //!   with one `fdatasync`, then calls each `LogFlushed`. `append`
@@ -24,7 +24,7 @@
 //!   every `interval` or `entries` applied entries: the applies held in
 //!   RAM by the write-behind layer in front of redb are written into it
 //!   and committed durably, without applies ever waiting on that commit
-//!   (`fastetcd_storage::write_behind`). A crash
+//!   (`koris_storage::write_behind`). A crash
 //!   loses at most the applies since the last checkpoint, and the WAL
 //!   replays them (openraft re-applies up to the committed id; a leader
 //!   re-commits the rest).
@@ -59,11 +59,11 @@ use openraft::{
 };
 use tokio::sync::{oneshot, watch};
 
-use fastetcd_storage::raft_wal::{
+use koris_storage::raft_wal::{
     Loc, Wal, WalOptions, WalReader, HEADER_LEN, KIND_COMMITTED, KIND_ENTRY, KIND_PURGE,
     KIND_TRUNCATE, KIND_VOTE,
 };
-use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+use koris_storage::{KvStore, WriteBatch, WriteOptions};
 
 use crate::kv_log_store::{
     LogProgress, META_COMMITTED, META_LAST_PURGED, META_VOTE, TABLE_LOG, TABLE_META,
@@ -86,7 +86,7 @@ pub fn wal_dir(data_dir: &Path) -> PathBuf {
 /// suite reads each member's whole WAL the same way, and counts a
 /// member whose log does not start at the beginning as unreadable).
 pub fn read_history(data_dir: &Path) -> anyhow::Result<Vec<Entry<TypeConfig>>> {
-    let history = fastetcd_storage::raft_wal::read_history(&wal_dir(data_dir))?;
+    let history = koris_storage::raft_wal::read_history(&wal_dir(data_dir))?;
     let mut entries = Vec::with_capacity(history.entries.len());
     let mut expect: Option<u64> = None;
     for (index, bytes) in &history.entries {
@@ -127,7 +127,7 @@ pub fn durable_membership(
         });
     let wal = wal_dir(data_dir);
     if wal.exists() {
-        let history = fastetcd_storage::raft_wal::read_history(&wal)
+        let history = koris_storage::raft_wal::read_history(&wal)
             .map_err(|e| anyhow::anyhow!("reading the raft WAL in {}: {e}", wal.display()))?;
         for (index, bytes) in history.entries.iter().rev() {
             let entry: Entry<TypeConfig> = bincode::deserialize(bytes)
@@ -167,7 +167,7 @@ pub struct WalLogOptions {
 impl Default for WalLogOptions {
     fn default() -> Self {
         Self {
-            segment_bytes: fastetcd_storage::raft_wal::DEFAULT_SEGMENT_BYTES,
+            segment_bytes: koris_storage::raft_wal::DEFAULT_SEGMENT_BYTES,
             cache_bytes: 64 * 1024 * 1024,
             sync_delay: Duration::ZERO,
             election_timeout: Duration::ZERO,
@@ -586,7 +586,7 @@ impl WalLogStore {
     ) -> anyhow::Result<Self> {
         // The size Wal::open makes segments at: bytes_on_disk counts by
         // it, so a 0 here would count nothing (fastetcd#227).
-        let segment_bytes = opts.segment_bytes.max(fastetcd_storage::raft_wal::MIN_SEGMENT_BYTES);
+        let segment_bytes = opts.segment_bytes.max(koris_storage::raft_wal::MIN_SEGMENT_BYTES);
         let wal_opts = WalOptions { segment_bytes, keep_purged: opts.keep_purged };
         if !has_segments(dir) {
             let copied = migrate(dir, &engine, wal_opts).await?;
@@ -1130,7 +1130,7 @@ impl Default for CheckpointConfig {
 /// Make the data file durable in the background and let the WAL drop
 /// what it no longer needs (see the module docs). `applied` is the state
 /// machine's applied watch (`index + 1`). The store's engine is normally
-/// a [`fastetcd_storage::write_behind::WriteBehind`], whose `sync` writes
+/// a [`koris_storage::write_behind::WriteBehind`], whose `sync` writes
 /// the applies held in RAM into the data file and commits it durably.
 pub fn spawn_checkpointer(
     store: WalLogStore,

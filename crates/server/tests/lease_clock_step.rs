@@ -13,10 +13,10 @@ use common::start_test_server_full_with_expiry_ticker;
 
 use std::time::Duration;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::lease_client::LeaseClient;
-use fastetcd_raft::{FastetcdLogEntry, FastetcdLogResponse};
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::lease_client::LeaseClient;
+use koris_raft::{FastetcdLogEntry, FastetcdLogResponse};
 use tokio::time::{sleep, Instant};
 
 const TTL: i64 = 3;

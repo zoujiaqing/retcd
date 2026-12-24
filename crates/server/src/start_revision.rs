@@ -30,8 +30,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_raft::version_gate::GateError;
-use fastetcd_raft::{FastetcdLogEntry, FastetcdLogResponse};
+use koris_raft::version_gate::GateError;
+use koris_raft::{FastetcdLogEntry, FastetcdLogResponse};
 use tonic::Status;
 
 use crate::state::ServerState;
@@ -115,7 +115,7 @@ pub fn follow(state: Arc<ServerState>) {
             if state.sm.mvcc().current_revision().await != 0 {
                 return;
             }
-            if !fastetcd_raft::precheck::is_leader(&state.raft) || !may_propose(&state, true).await {
+            if !koris_raft::precheck::is_leader(&state.raft) || !may_propose(&state, true).await {
                 continue;
             }
             match propose(&state).await {

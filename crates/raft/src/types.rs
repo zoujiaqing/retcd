@@ -10,8 +10,8 @@ use openraft::BasicNode;
 use openraft::TokioRuntime;
 use serde::{Deserialize, Serialize};
 
-use fastetcd_storage::mvcc::auth::{AuthApplyError, AuthOp, AuthTables};
-use fastetcd_storage::mvcc::{
+use koris_storage::mvcc::auth::{AuthApplyError, AuthOp, AuthTables};
+use koris_storage::mvcc::{
     Compare, LeaseGrantResult, LeaseId, LeaseRevokeResult, LeaseTtlResult, Mutation,
     MutationResult, RangeOp, RangeResult, Refusal, TxnOp, TxnResult,
 };
@@ -125,7 +125,7 @@ pub struct TransferLeaderRequest {
 /// The application-level log entry. Every committed Raft entry decodes
 /// to one of these variants and is dispatched to [`MvccStore`].
 ///
-/// [`MvccStore`]: fastetcd_storage::mvcc::MvccStore
+/// [`MvccStore`]: koris_storage::mvcc::MvccStore
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum FastetcdLogEntry {
     /// Apply a batch of mutations atomically at a new revision.
@@ -288,5 +288,5 @@ pub struct RangeReadResponse {
 }
 
 /// `TxnOpResult` is re-exported so the gRPC layer can build responses
-/// without depending on `fastetcd-storage` directly.
-pub use fastetcd_storage::mvcc::TxnOpResult as ReExportTxnOpResult;
+/// without depending on `koris-storage` directly.
+pub use koris_storage::mvcc::TxnOpResult as ReExportTxnOpResult;

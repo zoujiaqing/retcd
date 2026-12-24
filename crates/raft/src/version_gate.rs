@@ -160,7 +160,7 @@ pub struct MembersAtLeast {
     /// Membership key + 1 the gate last passed for; 0 = never.
     passed: AtomicU64,
     /// The store whose downgrade target holds this gate.
-    hold: std::sync::OnceLock<fastetcd_storage::mvcc::MvccStore>,
+    hold: std::sync::OnceLock<koris_storage::mvcc::MvccStore>,
 }
 
 impl std::fmt::Debug for MembersAtLeast {
@@ -181,7 +181,7 @@ impl MembersAtLeast {
     /// Closed while `mvcc`'s downgrade target is older than `min`
     /// (fastetcd#202): a feature a member at the target could not read
     /// does not turn on between `Downgrade ENABLE` and the downgrade.
-    pub fn held_by(self, mvcc: fastetcd_storage::mvcc::MvccStore) -> Self {
+    pub fn held_by(self, mvcc: koris_storage::mvcc::MvccStore) -> Self {
         let _ = self.hold.set(mvcc);
         self
     }

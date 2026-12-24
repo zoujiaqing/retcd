@@ -1,16 +1,16 @@
 [package]
-default-run = "retcd"
-name = "fastetcd-server"
+default-run = "koris"
+name = "koris-server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "retcd: msgtrans frontend, OpenRaft and MVCC storage."
+description = "Koris: msgtrans frontend, OpenRaft and MVCC storage."
 
 [[bin]]
-name = "retcd"
+name = "koris"
 path = "src/main.rs"
 
 [dependencies]
@@ -32,9 +32,9 @@ serde.workspace = true
 serde_json.workspace = true
 openraft.workspace = true
 
-fastetcd-proto.workspace = true
-fastetcd-storage.workspace = true
-fastetcd-raft.workspace = true
+koris-proto.workspace = true
+koris-storage.workspace = true
+koris-raft.workspace = true
 
 sha2.workspace = true
 # Verifies the bcrypt password hashes of users migrated from etcd (#60).

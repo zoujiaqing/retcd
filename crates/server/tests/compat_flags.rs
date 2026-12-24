@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use fastetcd_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb as pb;
 mod native_client;
 use native_client::KvClient;
 
@@ -21,7 +21,7 @@ async fn start(
 ) -> (tokio::process::Child, String, std::path::PathBuf) {
     let (cp, pp) = (port().await, port().await);
     let log = dir.join("fastetcd.log");
-    let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_retcd"));
+    let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_koris"));
     cmd.arg("--data-dir")
         .arg(dir.join("data"))
         .args(["--client-addr", &format!("127.0.0.1:{cp}")])
@@ -94,10 +94,33 @@ async fn log_level_sets_the_level_and_rust_log_wins() {
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(!text.contains(" INFO ") && !text.contains("DEBUG"), "RUST_LOG=warn wins:\n{text}");
 
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_retcd"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_koris"))
         .args(["--log-level", "loud"])
         .output()
         .unwrap();
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("unknown log level"));
+}
+
+#[test]
+fn implicit_directory_respects_pre_rename_store_and_explicit_path_wins() {
+    let temp = tempfile::tempdir().unwrap();
+    let legacy = temp.path().join("default.retcd");
+    std::fs::create_dir(&legacy).unwrap();
+    for (args, uses_legacy) in [
+        (vec![], true),
+        (vec!["--data-dir", "default.koris"], false),
+        (vec!["--data-dir=custom"], false),
+    ] {
+        // Offline backup fails on an empty store without ever binding a socket.
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_koris"))
+            .current_dir(temp.path())
+            .args(args)
+            .args(["backup", "--out", "unused"])
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success());
+        assert_eq!(err.contains("using existing default.retcd"), uses_legacy, "{err}");
+    }
 }

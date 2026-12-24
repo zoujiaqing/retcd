@@ -15,11 +15,11 @@ use openraft::storage::{RaftSnapshotBuilder, RaftStateMachine};
 use openraft::{Entry, EntryPayload, LeaderId, LogId};
 use tempfile::tempdir;
 
-use fastetcd_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::KvStore;
+use koris_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::KvStore;
 
 fn log_id(term: u64, index: u64) -> LogId<NodeId> {
     LogId {
@@ -227,7 +227,7 @@ async fn repeated_snapshots_do_not_accumulate_on_disk() {
             .build_snapshot()
             .await
             .unwrap();
-        sizes.push(fastetcd_storage::fs_space::dir_size(&snap_dir));
+        sizes.push(koris_storage::fs_space::dir_size(&snap_dir));
     }
 
     let bodies = std::fs::read_dir(&snap_dir)
@@ -247,7 +247,7 @@ async fn repeated_snapshots_do_not_accumulate_on_disk() {
     );
     assert_eq!(
         sm.snapshot_bytes(),
-        fastetcd_storage::fs_space::dir_size(&snap_dir),
+        koris_storage::fs_space::dir_size(&snap_dir),
         "snapshot_bytes must report what is actually on the volume"
     );
 }
@@ -394,8 +394,8 @@ fn grant(index: u64, id: i64, ttl_secs: i64, now_unix: i64) -> Entry<TypeConfig>
 /// leads) deletes the keys, as on every other member.
 #[tokio::test]
 async fn an_installed_snapshot_carries_the_leases_and_their_keys() {
-    use fastetcd_raft::types::FastetcdLogResponse;
-    use fastetcd_storage::mvcc::lease::{TABLE_LEASE, TABLE_LEASE_KEYS};
+    use koris_raft::types::FastetcdLogResponse;
+    use koris_storage::mvcc::lease::{TABLE_LEASE, TABLE_LEASE_KEYS};
     use std::ops::Bound;
     let dir = tempdir().unwrap();
     let now = 1_700_000_000;

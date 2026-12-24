@@ -34,7 +34,7 @@
 
 use std::sync::Arc;
 
-use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+use koris_storage::{KvStore, WriteBatch, WriteOptions};
 
 /// Node-local metadata that must not travel in a raft snapshot.
 pub const TABLE_NODE_META: &str = "node_meta";
@@ -197,7 +197,7 @@ pub fn follow(state: Arc<crate::state::ServerState>, source: Source) {
                 if state.sm.mvcc().cluster_id().is_some() {
                     return;
                 }
-                if !fastetcd_raft::precheck::is_leader(&state.raft) {
+                if !koris_raft::precheck::is_leader(&state.raft) {
                     continue;
                 }
                 if let Err(e) = gate.check(&state.raft, &state.forwarder).await {
@@ -205,7 +205,7 @@ pub fn follow(state: Arc<crate::state::ServerState>, source: Source) {
                     continue;
                 }
                 let id = state.cluster_id.load(Ordering::Relaxed);
-                match state.propose(fastetcd_raft::FastetcdLogEntry::ClusterId(id)).await {
+                match state.propose(koris_raft::FastetcdLogEntry::ClusterId(id)).await {
                     Ok(_) => tracing::info!(cluster_id = id, "proposed this cluster's id"),
                     Err(e) => tracing::debug!(error = %e, "proposing the cluster id"),
                 }
@@ -286,7 +286,7 @@ mod tests {
     async fn only_an_explicit_contradicting_flag_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         let engine: Arc<dyn KvStore> =
-            Arc::new(fastetcd_storage::redb_engine::RedbEngine::open(dir.path().join("db")).unwrap());
+            Arc::new(koris_storage::redb_engine::RedbEngine::open(dir.path().join("db")).unwrap());
         // No replicated id yet, or the same one: our own.
         assert_eq!(reconcile(&engine, 5, Source::Flag, None).await.unwrap(), 5);
         assert_eq!(reconcile(&engine, 5, Source::Flag, Some(5)).await.unwrap(), 5);

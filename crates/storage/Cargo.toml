@@ -1,12 +1,12 @@
 [package]
-name = "fastetcd-storage"
+name = "koris-storage"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Storage layer for fastetcd: KvStore trait + engines (redb + io_uring) + MVCC state machine."
+description = "Storage layer for Koris: KvStore trait + engines (redb + io_uring) + MVCC state machine."
 
 [lib]
 path = "src/lib.rs"

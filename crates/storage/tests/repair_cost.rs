@@ -5,7 +5,7 @@
 //! Ignored by default because it measures the disk, not the code:
 //!
 //! ```text
-//! cargo test --release -p fastetcd-storage --test repair_cost -- --ignored --nocapture
+//! cargo test --release -p koris-storage --test repair_cost -- --ignored --nocapture
 //! ```
 //!
 //! For each size, a child process (this test binary again) writes a file

@@ -24,7 +24,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use fastetcd_raft::TypeConfig;
+use koris_raft::TypeConfig;
 use openraft::Raft;
 
 /// The phases of a start, in order: each is named when it ends.
@@ -199,7 +199,7 @@ impl StartupStatus {
     /// since the last sample is progress. Called every [`SAMPLE_EVERY`] on
     /// the monitor thread.
     pub fn sample(&self) {
-        let repair_steps = fastetcd_storage::redb_engine::RedbEngine::repair_progress().map_or(0, |(_, n)| n);
+        let repair_steps = koris_storage::redb_engine::RedbEngine::repair_progress().map_or(0, |(_, n)| n);
         // No /proc (not Linux), or no monitor thread to leave out: count
         // every sample as progress rather than fail a start we cannot see
         // into.
@@ -235,7 +235,7 @@ impl StartupStatus {
             since_start: now.saturating_duration_since(self.start),
             in_phase: now.saturating_duration_since(s.phase_started),
             since_progress: now.saturating_duration_since(s.last_progress),
-            repair: fastetcd_storage::redb_engine::RedbEngine::repair_progress().map(|(p, _)| p),
+            repair: koris_storage::redb_engine::RedbEngine::repair_progress().map(|(p, _)| p),
             done: s.done,
             stall: self.stall,
         }

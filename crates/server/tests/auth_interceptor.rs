@@ -10,9 +10,9 @@
 mod common;
 use common::start_test_server_full;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::auth_client::AuthClient;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::auth_client::AuthClient;
+use koris_proto::etcdserverpb::kv_client::KvClient;
 use tonic::metadata::MetadataValue;
 use tonic::Request;
 

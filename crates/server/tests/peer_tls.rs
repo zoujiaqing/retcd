@@ -22,21 +22,21 @@ use tokio::sync::RwLock;
 use tokio::time::sleep;
 use tonic::transport::{Certificate, ClientTlsConfig, Endpoint, Identity};
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_proto::fastetcd_raft as raftpb;
-use fastetcd_proto::fastetcd_raft::raft_peer_client::RaftPeerClient;
-use fastetcd_proto::fastetcd_raft::raft_peer_server::RaftPeerServer;
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::network::{GrpcNetworkFactory, RaftPeerService};
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_server::kv::KvService;
-use fastetcd_server::tls::{Port, TlsFiles};
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_proto::koris_raft as raftpb;
+use koris_proto::koris_raft::raft_peer_client::RaftPeerClient;
+use koris_proto::koris_raft::raft_peer_server::RaftPeerServer;
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::network::{GrpcNetworkFactory, RaftPeerService};
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_server::kv::KvService;
+use koris_server::tls::{Port, TlsFiles};
+use koris_server::ServerState;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 // ---------------- certificates ----------------
 
@@ -102,7 +102,7 @@ async fn start_node(
     tls: &TlsFiles,
 ) -> Node {
     let dir = tempfile::tempdir().unwrap();
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(dir.path().join("data.redb")).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     let sm = FastetcdStateMachine::open(mvcc, dir.path().join("snapshots")).await.unwrap();
@@ -128,7 +128,7 @@ async fn start_node(
     assert!(dial_tls.is_some());
     let factory = GrpcNetworkFactory::with_tls(peers.clone(), dial_tls.clone());
     let raft = Raft::<TypeConfig>::new(id, config, factory, log, sm.clone()).await.unwrap();
-    let forwarder = fastetcd_raft::WriteForwarder::with_tls(peers, dial_tls);
+    let forwarder = koris_raft::WriteForwarder::with_tls(peers, dial_tls);
     let state = Arc::new(ServerState::new(
         raft.clone(),
         sm,
@@ -149,7 +149,7 @@ async fn start_node(
             .tls_config(server_tls)
             .unwrap()
             .add_service(RaftPeerServer::new(peer_service)
-                .max_decoding_message_size(fastetcd_raft::network::PEER_MAX_DECODE_BYTES))
+                .max_decoding_message_size(koris_raft::network::PEER_MAX_DECODE_BYTES))
             .serve_with_incoming(incoming)
             .await
             .unwrap();
@@ -341,9 +341,9 @@ async fn a_peer_url_whose_scheme_disagrees_with_peer_tls_is_refused_by_name() {
     let tls = peer_files(certs.path(), &ca("peer CA"), 1)
         .peer_client_config()
         .unwrap();
-    let e = fastetcd_raft::dial_peer("http://127.0.0.1:1", &tls).await.unwrap_err();
+    let e = koris_raft::dial_peer("http://127.0.0.1:1", &tls).await.unwrap_err();
     assert!(e.to_string().contains("http://127.0.0.1:1"), "{e}");
     assert!(e.to_string().contains("peer TLS is on"), "{e}");
-    let e = fastetcd_raft::dial_peer("https://127.0.0.1:1", &None).await.unwrap_err();
+    let e = koris_raft::dial_peer("https://127.0.0.1:1", &None).await.unwrap_err();
     assert!(e.to_string().contains("peer TLS is off"), "{e}");
 }

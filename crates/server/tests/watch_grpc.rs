@@ -8,10 +8,10 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::StreamExt;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::watch_client::WatchClient;
-use fastetcd_proto::mvccpb;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::watch_client::WatchClient;
+use koris_proto::mvccpb;
 
 fn create_req(key: &[u8], range_end: &[u8]) -> pb::WatchRequest {
     pb::WatchRequest {

@@ -3,9 +3,9 @@
 mod common;
 use common::start_test_server_full;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::auth_client::AuthClient;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::auth_client::AuthClient;
+use koris_proto::etcdserverpb::kv_client::KvClient;
 use tonic::metadata::MetadataValue;
 use tonic::Request;
 
@@ -94,7 +94,7 @@ async fn user_with_matching_perm_is_allowed() {
     .unwrap();
     auth.role_grant_permission(pb::AuthRoleGrantPermissionRequest {
         name: "config-writers".to_string(),
-        perm: Some(fastetcd_proto::authpb::Permission {
+        perm: Some(koris_proto::authpb::Permission {
             perm_type: 1, // WRITE
             key: b"config/".to_vec(),
             range_end: b"config0".to_vec(), // exclusive upper for the "config/" prefix
@@ -158,7 +158,7 @@ async fn read_perm_does_not_allow_write() {
     .unwrap();
     auth.role_grant_permission(pb::AuthRoleGrantPermissionRequest {
         name: "config-readers".to_string(),
-        perm: Some(fastetcd_proto::authpb::Permission {
+        perm: Some(koris_proto::authpb::Permission {
             perm_type: 0, // READ
             key: b"k".to_vec(),
             range_end: Vec::new(),
@@ -221,7 +221,7 @@ async fn a_read_grant_over_readwrite_takes_write_away() {
     auth.role_add(pb::AuthRoleAddRequest { name: "app".into() }).await.unwrap();
     let grant = |perm_type: i32| pb::AuthRoleGrantPermissionRequest {
         name: "app".into(),
-        perm: Some(fastetcd_proto::authpb::Permission { perm_type, key: b"app/".to_vec(), range_end: b"app0".to_vec() }),
+        perm: Some(koris_proto::authpb::Permission { perm_type, key: b"app/".to_vec(), range_end: b"app0".to_vec() }),
     };
     auth.role_grant_permission(grant(2)).await.unwrap(); // READWRITE
     auth.user_add(pb::AuthUserAddRequest { name: "alice".into(), password: "pw".into(), ..Default::default() })

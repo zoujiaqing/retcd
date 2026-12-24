@@ -32,9 +32,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_raft::version_gate::GateError;
-use fastetcd_raft::FastetcdLogEntry;
+use koris_proto::etcdserverpb as pb;
+use koris_raft::version_gate::GateError;
+use koris_raft::FastetcdLogEntry;
 use tonic::Status;
 
 use crate::state::ServerState;
@@ -305,7 +305,7 @@ pub fn follow(state: Arc<ServerState>) {
             let Some(target) = state.sm.mvcc().downgrade_target() else {
                 continue;
             };
-            if !fastetcd_raft::precheck::is_leader(&state.raft) {
+            if !koris_raft::precheck::is_leader(&state.raft) {
                 continue;
             }
             let Some(versions) = member_versions(&state).await else {

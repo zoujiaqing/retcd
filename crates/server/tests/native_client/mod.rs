@@ -1,6 +1,6 @@
 //! Real msgtrans client for binary-level storage and lifecycle regression.
 #![allow(dead_code)]
-use fastetcd_proto::etcdserverpb::*;
+use koris_proto::etcdserverpb::*;
 use msgtrans::{RequestOptions, TcpClientConfig, TransportClient, TransportClientBuilder};
 use tonic::{Response, Status};
 pub struct KvClient(TransportClient);

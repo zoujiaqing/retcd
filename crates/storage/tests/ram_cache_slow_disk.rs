@@ -17,10 +17,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use fastetcd_storage::mvcc::cache::DEFAULT_MAX_ENTRY_BYTES;
-use fastetcd_storage::mvcc::{CacheConfig, Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, Snapshot, StorageResult, WriteBatch, WriteOptions};
+use koris_storage::mvcc::cache::DEFAULT_MAX_ENTRY_BYTES;
+use koris_storage::mvcc::{CacheConfig, Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, Snapshot, StorageResult, WriteBatch, WriteOptions};
 
 const SEEK: Duration = Duration::from_millis(4);
 const KEYS: usize = 200;

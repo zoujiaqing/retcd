@@ -20,22 +20,22 @@ use tokio::sync::RwLock;
 use tokio::time::{sleep, Instant};
 use tonic::{Request, Response, Status};
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_proto::fastetcd_raft as rpb;
-use fastetcd_proto::fastetcd_raft::raft_peer_server::{RaftPeer, RaftPeerServer};
-use fastetcd_raft::wal_log_store::{wal_dir, WalLogOptions, WalLogStore};
-use fastetcd_raft::network::{GrpcNetworkFactory, PeerEndpoints, RaftPeerService};
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_proto::etcdserverpb::lease_client::LeaseClient;
-use fastetcd_proto::etcdserverpb::lease_server::LeaseServer;
-use fastetcd_server::kv::KvService;
-use fastetcd_server::lease::LeaseService;
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_proto::koris_raft as rpb;
+use koris_proto::koris_raft::raft_peer_server::{RaftPeer, RaftPeerServer};
+use koris_raft::wal_log_store::{wal_dir, WalLogOptions, WalLogStore};
+use koris_raft::network::{GrpcNetworkFactory, PeerEndpoints, RaftPeerService};
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_proto::etcdserverpb::lease_client::LeaseClient;
+use koris_proto::etcdserverpb::lease_server::LeaseServer;
+use koris_server::kv::KvService;
+use koris_server::lease::LeaseService;
+use koris_server::ServerState;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 struct Node {
     _dir: TempDir,
@@ -120,7 +120,7 @@ async fn start_node(id: NodeId, older: bool) -> Node {
 
 async fn start_node_with(id: NodeId, older: bool, timing: Timing) -> Node {
     let dir = tempfile::tempdir().unwrap();
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(dir.path().join("data.redb")).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     let sm = FastetcdStateMachine::open(mvcc.clone(), dir.path().join("snapshots"))
@@ -135,7 +135,7 @@ async fn start_node_with(id: NodeId, older: bool, timing: Timing) -> Node {
     // As main does (#97).
     sm.follow_log_durability(progress.clone());
     let log_handle = log.clone();
-    fastetcd_raft::wal_log_store::spawn_checkpointer(
+    koris_raft::wal_log_store::spawn_checkpointer(
         log.clone(),
         sm.applied_index(),
         Default::default(),
@@ -161,7 +161,7 @@ async fn start_node_with(id: NodeId, older: bool, timing: Timing) -> Node {
     )
     .await
     .unwrap();
-    let forwarder = fastetcd_raft::WriteForwarder::new(peers.clone());
+    let forwarder = koris_raft::WriteForwarder::new(peers.clone());
     let state = Arc::new(
         ServerState::new(raft.clone(), sm, 7, id, forwarder)
             .with_peer_read_index_and_batching(progress.clone()),
@@ -180,7 +180,7 @@ async fn start_node_with(id: NodeId, older: bool, timing: Timing) -> Node {
         tonic::transport::Server::builder()
             .add_service(
                 RaftPeerServer::new(peer)
-                    .max_decoding_message_size(fastetcd_raft::network::PEER_MAX_DECODE_BYTES),
+                    .max_decoding_message_size(koris_raft::network::PEER_MAX_DECODE_BYTES),
             )
             .serve_with_incoming(incoming)
             .await
@@ -189,7 +189,7 @@ async fn start_node_with(id: NodeId, older: bool, timing: Timing) -> Node {
 
     let kv = KvService::new(state.clone());
     let lease = LeaseService::new(state.clone());
-    fastetcd_server::lease_expiry::spawn_with_tick(state.clone(), Duration::from_millis(200));
+    koris_server::lease_expiry::spawn_with_tick(state.clone(), Duration::from_millis(200));
     let client_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let client = format!("http://{}", client_listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -644,7 +644,7 @@ async fn an_election_timeout_above_the_stall_keeps_the_leader() {
 /// names an older member (a downgrade).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_older_member_is_kept_from_a_batched_log() {
-    use fastetcd_server::batch_guard::{guard_add, guard_voter, older_members};
+    use koris_server::batch_guard::{guard_add, guard_voter, older_members};
     let nodes = cluster(0).await;
     // Concurrent puts through whoever leads (leadership may move on a
     // loaded box; a failed put is just retried) until a member has
@@ -928,7 +928,7 @@ async fn reported_cluster_id(client: &str) -> u64 {
 /// in every member's store, so a restart or a snapshot keeps it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn members_agree_on_the_leaders_cluster_id() {
-    use fastetcd_server::cluster_id::{follow, Source};
+    use koris_server::cluster_id::{follow, Source};
     let nodes = cluster(0).await;
     for n in &nodes {
         n.state.cluster_id.store(100 + n.id, Ordering::Relaxed);
@@ -956,7 +956,7 @@ async fn members_agree_on_the_leaders_cluster_id() {
 /// member keeps its own id, as before.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_cluster_id_is_proposed_while_a_member_is_older() {
-    use fastetcd_server::cluster_id::{follow, Source};
+    use koris_server::cluster_id::{follow, Source};
     let nodes = cluster(1).await;
     for n in &nodes {
         n.state.cluster_id.store(100 + n.id, Ordering::Relaxed);
@@ -974,8 +974,8 @@ fn move_leader_request(target: NodeId) -> Request<pb::MoveLeaderRequest> {
 }
 
 async fn move_leader(node: &Node, target: NodeId) -> Result<(), Status> {
-    use fastetcd_proto::etcdserverpb::maintenance_server::Maintenance as _;
-    fastetcd_server::maintenance::MaintenanceService::new(node.state.clone())
+    use koris_proto::etcdserverpb::maintenance_server::Maintenance as _;
+    koris_server::maintenance::MaintenanceService::new(node.state.clone())
         .move_leader(move_leader_request(target))
         .await
         .map(|_| ())
@@ -1023,7 +1023,7 @@ fn spawn_tolerant_writers(
 /// follower, a non-member and the leader itself.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn move_leader_hands_leadership_to_the_target() {
-    // RUST_LOG=fastetcd_raft=debug shows each step of a transfer (#237).
+    // RUST_LOG=koris_raft=debug shows each step of a transfer (#237).
     let _ = tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .with_test_writer()

@@ -1,4 +1,4 @@
-//! `RaftStateMachine` impl that wraps [`fastetcd_storage::mvcc::MvccStore`].
+//! `RaftStateMachine` impl that wraps [`koris_storage::mvcc::MvccStore`].
 //!
 //! Every committed Raft log entry is decoded as a [`FastetcdLogEntry`]
 //! and dispatched into the corresponding `MvccStore` operation. The
@@ -37,9 +37,9 @@ use openraft::StoredMembership;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{watch, Mutex};
 
-use fastetcd_storage::mvcc::auth::AuthTables;
-use fastetcd_storage::mvcc::LeaseTables;
-use fastetcd_storage::mvcc::{ApplyItem, ApplyOutcome, MvccStore};
+use koris_storage::mvcc::auth::AuthTables;
+use koris_storage::mvcc::LeaseTables;
+use koris_storage::mvcc::{ApplyItem, ApplyOutcome, MvccStore};
 
 use crate::snapshot_data::{Content, SnapshotFile};
 use crate::snapshot_store::{self, SnapshotStore};
@@ -562,7 +562,7 @@ const BODY_CHUNK: usize = 128;
 /// read from it, so they agree), the applied log id and membership taken
 /// with it, and the trailers' small tables.
 struct BodySource {
-    snap: Arc<dyn fastetcd_storage::Snapshot>,
+    snap: Arc<dyn koris_storage::Snapshot>,
     last_applied_log_id: Option<LogId<NodeId>>,
     last_membership: StoredMembership<NodeId, openraft::BasicNode>,
     auth: AuthTables,
@@ -632,12 +632,12 @@ struct BodyHeader {
 /// member wrote, as [`SnapshotBody::read_from`] did.
 fn stream_body(
     r: &mut impl Read,
-    tx: &std::sync::mpsc::SyncSender<fastetcd_storage::StorageResult<fastetcd_storage::kvstore::BatchOp>>,
+    tx: &std::sync::mpsc::SyncSender<koris_storage::StorageResult<koris_storage::kvstore::BatchOp>>,
     current_leases: &LeaseTables,
 ) -> std::io::Result<BodyHeader> {
-    use fastetcd_storage::kvstore::BatchOp;
-    use fastetcd_storage::mvcc::store::{META_KEY_RAFT_APPLIED, META_KEY_RAFT_MEMBERSHIP};
-    use fastetcd_storage::WriteBatch;
+    use koris_storage::kvstore::BatchOp;
+    use koris_storage::mvcc::store::{META_KEY_RAFT_APPLIED, META_KEY_RAFT_MEMBERSHIP};
+    use koris_storage::WriteBatch;
     let send = |op: BatchOp| {
         tx.send(Ok(op))
             .map_err(|_| std::io::Error::other("the install's commit stopped"))
@@ -694,14 +694,14 @@ fn stream_body(
 /// the commit it feeds is abandoned rather than committing a part.
 fn stream_content(
     content: &Content,
-    tx: std::sync::mpsc::SyncSender<fastetcd_storage::StorageResult<fastetcd_storage::kvstore::BatchOp>>,
+    tx: std::sync::mpsc::SyncSender<koris_storage::StorageResult<koris_storage::kvstore::BatchOp>>,
     current_leases: &LeaseTables,
 ) -> std::io::Result<BodyHeader> {
-    struct AbortUnlessDone<'a>(&'a std::sync::mpsc::SyncSender<fastetcd_storage::StorageResult<fastetcd_storage::kvstore::BatchOp>>, bool);
+    struct AbortUnlessDone<'a>(&'a std::sync::mpsc::SyncSender<koris_storage::StorageResult<koris_storage::kvstore::BatchOp>>, bool);
     impl Drop for AbortUnlessDone<'_> {
         fn drop(&mut self) {
             if !self.1 {
-                let _ = self.0.send(Err(fastetcd_storage::StorageError::Io(Box::new(std::io::Error::other(
+                let _ = self.0.send(Err(koris_storage::StorageError::Io(Box::new(std::io::Error::other(
                     "the snapshot body could not be read to its end",
                 )))));
             }
@@ -1130,12 +1130,12 @@ async fn apply_data(
 }
 
 enum ApplyError {
-    Mvcc(fastetcd_storage::mvcc::MvccError),
+    Mvcc(koris_storage::mvcc::MvccError),
     Other(anyhow::Error),
 }
 
-impl From<fastetcd_storage::mvcc::MvccError> for ApplyError {
-    fn from(e: fastetcd_storage::mvcc::MvccError) -> Self {
+impl From<koris_storage::mvcc::MvccError> for ApplyError {
+    fn from(e: koris_storage::mvcc::MvccError) -> Self {
         ApplyError::Mvcc(e)
     }
 }
@@ -1318,9 +1318,9 @@ mod tests {
         assert!(body.leases.is_none());
     }
 
-    use fastetcd_storage::kvstore::BatchOp;
-    use fastetcd_storage::redb_engine::RedbEngine;
-    use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+    use koris_storage::kvstore::BatchOp;
+    use koris_storage::redb_engine::RedbEngine;
+    use koris_storage::{KvStore, WriteBatch, WriteOptions};
 
     /// A redb engine holding `n` records in `mvcc_kv` (more than one
     /// write chunk), some in `mvcc_idx` and `mvcc_meta`, and the payload
@@ -1348,7 +1348,7 @@ mod tests {
         (dir, eng, p)
     }
 
-    async fn written(snap: Arc<dyn fastetcd_storage::Snapshot>, p: &SnapshotPayload) -> Vec<u8> {
+    async fn written(snap: Arc<dyn koris_storage::Snapshot>, p: &SnapshotPayload) -> Vec<u8> {
         let src = BodySource {
             snap,
             last_applied_log_id: p.last_applied_log_id,
@@ -1380,13 +1380,13 @@ mod tests {
     /// A snapshot of an engine that counts what it is asked: the build
     /// reads the MVCC tables in bounded chunks, never a whole table.
     struct Counting {
-        inner: Arc<dyn fastetcd_storage::Snapshot>,
+        inner: Arc<dyn koris_storage::Snapshot>,
         unbounded: Arc<std::sync::atomic::AtomicUsize>,
     }
 
     #[async_trait::async_trait]
-    impl fastetcd_storage::Snapshot for Counting {
-        async fn get(&self, table: &str, key: &[u8]) -> fastetcd_storage::StorageResult<Option<Vec<u8>>> {
+    impl koris_storage::Snapshot for Counting {
+        async fn get(&self, table: &str, key: &[u8]) -> koris_storage::StorageResult<Option<Vec<u8>>> {
             self.inner.get(table, key).await
         }
         async fn range(
@@ -1395,7 +1395,7 @@ mod tests {
             start: std::ops::Bound<Vec<u8>>,
             end: std::ops::Bound<Vec<u8>>,
             limit: usize,
-        ) -> fastetcd_storage::StorageResult<Vec<(Vec<u8>, Vec<u8>)>> {
+        ) -> koris_storage::StorageResult<Vec<(Vec<u8>, Vec<u8>)>> {
             if limit == 0 && BODY_TABLES.contains(&table) {
                 self.unbounded.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
@@ -1406,7 +1406,7 @@ mod tests {
             table: &str,
             start: std::ops::Bound<Vec<u8>>,
             end: std::ops::Bound<Vec<u8>>,
-        ) -> fastetcd_storage::StorageResult<u64> {
+        ) -> koris_storage::StorageResult<u64> {
             self.inner.count(table, start, end).await
         }
     }
@@ -1421,14 +1421,14 @@ mod tests {
     }
 
     /// The ops the streamed decoder sends for `bytes`.
-    fn decode_ops(bytes: Vec<u8>) -> (std::io::Result<BodyHeader>, Vec<fastetcd_storage::StorageResult<BatchOp>>) {
+    fn decode_ops(bytes: Vec<u8>) -> (std::io::Result<BodyHeader>, Vec<koris_storage::StorageResult<BatchOp>>) {
         let (tx, rx) = std::sync::mpsc::sync_channel(1 << 20);
         let current = LeaseTables { leases: Vec::new(), keys: Vec::new() };
         let header = stream_content(&Content::Memory(bytes), tx, &current);
         (header, rx.into_iter().collect())
     }
 
-    fn puts(ops: &[fastetcd_storage::StorageResult<BatchOp>], table: &str) -> usize {
+    fn puts(ops: &[koris_storage::StorageResult<BatchOp>], table: &str) -> usize {
         ops.iter()
             .filter(|op| matches!(op, Ok(BatchOp::Put { table: t, .. }) if t == table))
             .count()
@@ -1472,7 +1472,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let target: Arc<dyn KvStore> = Arc::new(RedbEngine::open(dir.path().join("t")).unwrap());
         let mvcc = MvccStore::open(target.clone()).await.unwrap();
-        mvcc.apply(&[fastetcd_storage::Mutation::Put {
+        mvcc.apply(&[koris_storage::Mutation::Put {
             key: b"before".to_vec(),
             value: b"x".to_vec(),
             lease: 0,

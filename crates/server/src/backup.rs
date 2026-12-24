@@ -48,11 +48,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use fastetcd_raft::types::NodeId;
-use fastetcd_storage::mvcc::store::META_KEY_RAFT_MEMBERSHIP;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+use koris_raft::types::NodeId;
+use koris_storage::mvcc::store::META_KEY_RAFT_MEMBERSHIP;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, WriteBatch, WriteOptions};
 
 use crate::cluster_id::TABLE_NODE_META;
 
@@ -289,7 +289,7 @@ fn write_backup(dir: &Path, dump: &Dump, retain: usize) -> anyhow::Result<Backup
     let written = write_file(&tmp, dump).or_else(|e| {
         // Out of room: give up the oldest backup and try once more, so
         // a full backup volume keeps a fresh backup rather than none.
-        if fastetcd_raft::snapshot_store::is_out_of_space(&e) && list(dir).len() > 1 {
+        if koris_raft::snapshot_store::is_out_of_space(&e) && list(dir).len() > 1 {
             let _ = std::fs::remove_file(&tmp);
             prune(dir, list(dir).len() - 1);
             write_file(&tmp, dump)

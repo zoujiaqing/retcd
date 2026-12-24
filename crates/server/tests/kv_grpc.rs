@@ -10,16 +10,16 @@ use tempfile::tempdir;
 use tokio::time::sleep;
 use tonic::transport::Channel;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_server::kv::KvService;
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_server::kv::KvService;
+use koris_server::ServerState;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 #[derive(Clone)]
 struct NopNet;
@@ -108,7 +108,7 @@ async fn wait_for_leader(raft: &Raft<TypeConfig>) {
 async fn start_test_server() -> (KvClient<Channel>, tempfile::TempDir) {
     let dir = tempdir().unwrap();
     let path = dir.path().join("kv.redb");
-    let engine: Arc<dyn fastetcd_storage::KvStore> = Arc::new(RedbEngine::open(&path).unwrap());
+    let engine: Arc<dyn koris_storage::KvStore> = Arc::new(RedbEngine::open(&path).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     let sm = FastetcdStateMachine::open(mvcc, dir.path().join("snapshots")).await.unwrap();
     let log = KvLogStore::new(engine);
@@ -130,7 +130,7 @@ async fn start_test_server() -> (KvClient<Channel>, tempfile::TempDir) {
     raft.initialize(members).await.unwrap();
     wait_for_leader(&raft).await;
 
-    let forwarder = fastetcd_raft::WriteForwarder::new(fastetcd_raft::network::empty_peers());
+    let forwarder = koris_raft::WriteForwarder::new(koris_raft::network::empty_peers());
     let state = Arc::new(ServerState::new(raft, sm, 7, 1, forwarder));
     let _ = log;
     let kv = KvService::new(state);

@@ -12,33 +12,33 @@ use tempfile::TempDir;
 use tokio::sync::RwLock;
 use tokio::time::sleep;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::cluster_server::ClusterServer;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_proto::etcdserverpb::lease_server::LeaseServer;
-use fastetcd_proto::etcdserverpb::maintenance_server::MaintenanceServer;
-use fastetcd_proto::etcdserverpb::watch_server::WatchServer;
-use fastetcd_proto::fastetcd_raft::raft_peer_server::RaftPeerServer;
-use fastetcd_raft::wal_log_store::{wal_dir, WalLogOptions, WalLogStore};
-use fastetcd_raft::network::{GrpcNetworkFactory, RaftPeerService};
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_server::cluster::ClusterService;
-use fastetcd_server::kv::KvService;
-use fastetcd_server::lease::LeaseService;
-use fastetcd_server::maintenance::MaintenanceService;
-use fastetcd_server::watch::WatchService;
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::cluster_server::ClusterServer;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_proto::etcdserverpb::lease_server::LeaseServer;
+use koris_proto::etcdserverpb::maintenance_server::MaintenanceServer;
+use koris_proto::etcdserverpb::watch_server::WatchServer;
+use koris_proto::koris_raft::raft_peer_server::RaftPeerServer;
+use koris_raft::wal_log_store::{wal_dir, WalLogOptions, WalLogStore};
+use koris_raft::network::{GrpcNetworkFactory, RaftPeerService};
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_server::cluster::ClusterService;
+use koris_server::kv::KvService;
+use koris_server::lease::LeaseService;
+use koris_server::maintenance::MaintenanceService;
+use koris_server::watch::WatchService;
+use koris_server::ServerState;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 struct Node {
     _dir: TempDir,
     client_endpoint: String,
     raft: Raft<TypeConfig>,
     /// The routes its forwarder and Cluster service share (#211).
-    peers: fastetcd_raft::PeerEndpoints,
+    peers: koris_raft::PeerEndpoints,
     state: Arc<ServerState>,
 }
 
@@ -48,7 +48,7 @@ async fn start_node(
 ) -> Node {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("data.redb");
-    let engine: Arc<dyn fastetcd_storage::KvStore> = Arc::new(RedbEngine::open(&path).unwrap());
+    let engine: Arc<dyn koris_storage::KvStore> = Arc::new(RedbEngine::open(&path).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     let sm = FastetcdStateMachine::open(mvcc, dir.path().join("snapshots")).await.unwrap();
     // The raft log in a WAL, as the server runs it (#85).
@@ -85,10 +85,10 @@ async fn start_node(
         .await
         .unwrap();
 
-    let forwarder = fastetcd_raft::WriteForwarder::new(peers.clone());
+    let forwarder = koris_raft::WriteForwarder::new(peers.clone());
     let state = Arc::new(ServerState::new(raft.clone(), sm, 7, id, forwarder));
     let kv = KvService::new(state.clone());
-    let test_dir: fastetcd_server::cluster::MemberDirectory =
+    let test_dir: koris_server::cluster::MemberDirectory =
         std::sync::Arc::new(tokio::sync::RwLock::new(std::collections::BTreeMap::new()));
     ClusterService::seed_self(
         &test_dir,
@@ -99,7 +99,7 @@ async fn start_node(
     )
     .await;
     // As main does: routes and MemberList follow the membership (#211).
-    fastetcd_server::cluster::follow_membership(raft.clone(), peers.clone(), test_dir.clone(), id);
+    koris_server::cluster::follow_membership(raft.clone(), peers.clone(), test_dir.clone(), id);
     let cluster_svc = ClusterService::new(state.clone(), id, peers.clone(), test_dir);
     let maintenance = MaintenanceService::new(state.clone());
     let watch = WatchService::new(state.clone());
@@ -127,7 +127,7 @@ async fn start_node(
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(RaftPeerServer::new(peer_service)
-                .max_decoding_message_size(fastetcd_raft::network::PEER_MAX_DECODE_BYTES))
+                .max_decoding_message_size(koris_raft::network::PEER_MAX_DECODE_BYTES))
             .serve_with_incoming(peer_incoming)
             .await
             .unwrap();
@@ -324,7 +324,7 @@ async fn three_node_cluster_replicates_via_grpc_transport() {
 /// broke etcdctl, kubeadm, and the rustkube master-replacement runbook.
 #[tokio::test]
 async fn membership_changes_forward_from_a_follower() {
-    use fastetcd_proto::etcdserverpb::cluster_client::ClusterClient;
+    use koris_proto::etcdserverpb::cluster_client::ClusterClient;
 
     let p1 = pick_free_port().await;
     let p2 = pick_free_port().await;
@@ -485,7 +485,7 @@ async fn wait_for_leader(n: &Node, not: NodeId) -> NodeId {
 /// the replicated membership, so the leader dials the new one.
 #[tokio::test]
 async fn a_member_added_through_one_leader_is_replicated_to_by_the_next() {
-    use fastetcd_proto::etcdserverpb::cluster_client::ClusterClient;
+    use koris_proto::etcdserverpb::cluster_client::ClusterClient;
 
     let p1 = pick_free_port().await;
     let p2 = pick_free_port().await;
@@ -615,7 +615,7 @@ async fn a_member_added_through_one_leader_is_replicated_to_by_the_next() {
 /// linearizable read.
 #[tokio::test]
 async fn rmw_cas_loop_has_no_spurious_conflicts() {
-    use fastetcd_proto::etcdserverpb::compare::{CompareResult, CompareTarget, TargetUnion};
+    use koris_proto::etcdserverpb::compare::{CompareResult, CompareTarget, TargetUnion};
 
     let p1 = pick_free_port().await;
     let p2 = pick_free_port().await;
@@ -809,7 +809,7 @@ async fn linearizable_read_without_a_leader_fails_instead_of_serving_stale() {
 /// too, with etcd's NotFound.
 #[tokio::test]
 async fn a_put_names_a_lease_through_any_member() {
-    use fastetcd_proto::etcdserverpb::lease_client::LeaseClient;
+    use koris_proto::etcdserverpb::lease_client::LeaseClient;
 
     let p1 = pick_free_port().await;
     let p2 = pick_free_port().await;
@@ -901,7 +901,7 @@ async fn list_revision_matches_contents_and_watch_continues_it() {
     use std::collections::BTreeSet;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use fastetcd_proto::etcdserverpb::watch_client::WatchClient;
+    use koris_proto::etcdserverpb::watch_client::WatchClient;
     use tokio_stream::wrappers::ReceiverStream;
     use tokio_stream::StreamExt;
 
@@ -1236,7 +1236,7 @@ async fn put_versions_switch_on_every_member_and_survive_compaction() {
     let nodes = [&n1, &n2, &n3];
     for n in nodes {
         // As main does.
-        fastetcd_server::put_versions::follow(n.state.clone());
+        koris_server::put_versions::follow(n.state.clone());
     }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     while !nodes.iter().all(|n| n.state.sm.mvcc().has_put_versions()) {
@@ -1279,7 +1279,7 @@ async fn put_versions_switch_on_every_member_and_survive_compaction() {
 /// change") instead of forwarding it. Each change now goes to the leader.
 #[tokio::test]
 async fn voter_adds_and_removes_through_followers_in_quick_succession() {
-    use fastetcd_proto::etcdserverpb::cluster_client::ClusterClient;
+    use koris_proto::etcdserverpb::cluster_client::ClusterClient;
 
     let p1 = pick_free_port().await;
     let p2 = pick_free_port().await;

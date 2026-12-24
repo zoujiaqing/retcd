@@ -10,15 +10,15 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_server::recovery::{RecoveryAlarm, RecoveryRecord};
-use fastetcd_server::space::SpaceConfig;
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_server::recovery::{RecoveryAlarm, RecoveryRecord};
+use koris_server::space::SpaceConfig;
+use koris_server::ServerState;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, WriteBatch, WriteOptions};
 use openraft::{Config, Raft};
 
 /// Serve `state`'s health routes on a free port.
@@ -26,7 +26,7 @@ async fn serve(state: Arc<ServerState>) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, fastetcd_server::health::router(state)).await.unwrap();
+        axum::serve(listener, koris_server::health::router(state)).await.unwrap();
     });
     format!("http://{addr}")
 }
@@ -129,7 +129,7 @@ async fn leaderless() -> (tempfile::TempDir, Arc<ServerState>) {
     raft.initialize(members).await.unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(raft.metrics().borrow().current_leader.is_none());
-    let forwarder = fastetcd_raft::WriteForwarder::new(fastetcd_raft::network::empty_peers());
+    let forwarder = koris_raft::WriteForwarder::new(koris_raft::network::empty_peers());
     (dir, Arc::new(ServerState::new(raft, sm, 7, 1, forwarder)))
 }
 
@@ -155,7 +155,7 @@ async fn no_leader_fails_health_and_readyz_not_livez() {
 async fn serve_metrics(state: Arc<ServerState>) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = fastetcd_server::metrics::router(fastetcd_server::metrics::Metrics::new(), state).await;
+    let app = koris_server::metrics::router(koris_server::metrics::Metrics::new(), state).await;
     tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
@@ -199,8 +199,8 @@ async fn the_metrics_listener_reports_no_leader() {
 #[tokio::test]
 async fn the_metrics_listener_answers_while_the_member_starts() {
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let mut startup = fastetcd_server::startup::Startup::new();
-    let early = fastetcd_server::metrics::spawn_early_server(port, startup.status());
+    let mut startup = koris_server::startup::Startup::new();
+    let early = koris_server::metrics::spawn_early_server(port, startup.status());
     let base = format!("http://{port}");
     let mut tries = 0;
     let (code, body) = loop {
@@ -235,7 +235,7 @@ async fn the_metrics_listener_answers_while_the_member_starts() {
 
     // Serving: the member's own answers.
     let h = start_test_server_full().await;
-    early.install(fastetcd_server::metrics::Metrics::new(), h.state.clone()).await;
+    early.install(koris_server::metrics::Metrics::new(), h.state.clone()).await;
     assert_eq!(get(&base, "/livez").await, (200, "ok\n".into()));
     assert_eq!(get(&base, "/readyz").await, (200, "ok\n".into()));
     assert_eq!(get(&base, "/health").await, (200, r#"{"health":"true","reason":""}"#.into()));
@@ -249,17 +249,17 @@ async fn the_metrics_listener_answers_while_the_member_starts() {
 /// fastetcd, #138), so a kubelet can still restart a start that is stuck.
 #[test]
 fn a_stalled_start_fails_livez() {
-    let r = fastetcd_server::startup::StartupReport {
+    let r = koris_server::startup::StartupReport {
         phase: "data_file_open",
         since_start: Duration::from_secs(300),
         in_phase: Duration::from_secs(300),
-        since_progress: fastetcd_server::startup::STALL,
+        since_progress: koris_server::startup::STALL,
         repair: Some(0.3),
         done: false,
-        stall: fastetcd_server::startup::STALL,
+        stall: koris_server::startup::STALL,
     };
-    let resp = fastetcd_server::metrics::starting_response(&r, "/livez");
+    let resp = koris_server::metrics::starting_response(&r, "/livez");
     assert_eq!(resp.status().as_u16(), 503);
-    let ok = fastetcd_server::startup::StartupReport { since_progress: Duration::from_secs(3), ..r };
-    assert_eq!(fastetcd_server::metrics::starting_response(&ok, "/livez").status().as_u16(), 200);
+    let ok = koris_server::startup::StartupReport { since_progress: Duration::from_secs(3), ..r };
+    assert_eq!(koris_server::metrics::starting_response(&ok, "/livez").status().as_u16(), 200);
 }

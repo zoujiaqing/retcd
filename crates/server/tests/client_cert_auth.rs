@@ -24,27 +24,27 @@ use tonic::metadata::MetadataValue;
 use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint, Identity, Server};
 use tonic::{Code, Request};
 
-use fastetcd_proto::authpb;
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::auth_client::AuthClient;
-use fastetcd_proto::etcdserverpb::auth_server::AuthServer;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_proto::etcdserverpb::maintenance_client::MaintenanceClient;
-use fastetcd_proto::etcdserverpb::maintenance_server::MaintenanceServer;
-use fastetcd_proto::etcdserverpb::watch_client::WatchClient;
-use fastetcd_proto::etcdserverpb::watch_server::WatchServer;
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_server::auth::{AuthInterceptor, AuthService};
-use fastetcd_server::kv::KvService;
-use fastetcd_server::maintenance::MaintenanceService;
-use fastetcd_server::tls::{Port, TlsFiles};
-use fastetcd_server::watch::WatchService;
-use fastetcd_server::ServerState;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::authpb;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::auth_client::AuthClient;
+use koris_proto::etcdserverpb::auth_server::AuthServer;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_proto::etcdserverpb::maintenance_client::MaintenanceClient;
+use koris_proto::etcdserverpb::maintenance_server::MaintenanceServer;
+use koris_proto::etcdserverpb::watch_client::WatchClient;
+use koris_proto::etcdserverpb::watch_server::WatchServer;
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_server::auth::{AuthInterceptor, AuthService};
+use koris_server::kv::KvService;
+use koris_server::maintenance::MaintenanceService;
+use koris_server::tls::{Port, TlsFiles};
+use koris_server::watch::WatchService;
+use koris_server::ServerState;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 
 struct Ca {
     cert: rcgen::Certificate,
@@ -93,7 +93,7 @@ struct Server_ {
 /// `--client-cert-auth` set as `cert_auth` says.
 async fn start(cert_auth: bool) -> Server_ {
     let dir = tempfile::tempdir().unwrap();
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(dir.path().join("kv.redb")).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     let sm = FastetcdStateMachine::open(mvcc, dir.path().join("snapshots")).await.unwrap();
@@ -107,7 +107,7 @@ async fn start(cert_auth: bool) -> Server_ {
         .unwrap();
     raft.initialize(BTreeSet::<NodeId>::from([1])).await.unwrap();
     wait_for_leader(&raft).await;
-    let forwarder = fastetcd_raft::WriteForwarder::new(fastetcd_raft::network::empty_peers());
+    let forwarder = koris_raft::WriteForwarder::new(koris_raft::network::empty_peers());
     let state =
         Arc::new(ServerState::new(raft, sm, 7, 1, forwarder).with_client_cert_auth(cert_auth));
 

@@ -9,10 +9,10 @@ use openraft::storage::RaftLogStorage;
 use openraft::{Entry, EntryPayload, LeaderId, LogId};
 use tempfile::tempdir;
 
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::TypeConfig;
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::TypeConfig;
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, WriteBatch, WriteOptions};
 
 #[tokio::test]
 async fn get_log_state_reads_only_the_tail_of_a_large_log() {

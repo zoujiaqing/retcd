@@ -23,8 +23,8 @@
 use std::ops::Bound;
 use std::path::{Path, PathBuf};
 
-use fastetcd_storage::kvstore::{KvStore, WriteBatch, WriteOptions};
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_storage::kvstore::{KvStore, WriteBatch, WriteOptions};
+use koris_storage::redb_engine::RedbEngine;
 use redb::{Database, TableDefinition};
 
 const TABLE: &str = "mvcc_kv";

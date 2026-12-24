@@ -8,10 +8,10 @@
 use std::ops::Bound;
 use std::sync::Arc;
 
-use fastetcd_storage::mvcc::auth::{
+use koris_storage::mvcc::auth::{
     StoredPermission, StoredRole, StoredUser, TABLE_AUTH_ROLES, TABLE_AUTH_USERS,
 };
-use fastetcd_storage::KvStore;
+use koris_storage::KvStore;
 use tonic::Status;
 
 use crate::auth::AuthState;

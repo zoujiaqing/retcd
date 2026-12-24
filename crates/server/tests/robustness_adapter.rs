@@ -13,7 +13,7 @@ use serde_json::Value;
 
 mod spawned;
 
-use fastetcd_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb as pb;
 mod native_client;
 use native_client::KvClient;
 
@@ -39,7 +39,7 @@ fn range_op(key: &str) -> pb::RequestOp {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_running_member_serves_the_robustness_suite() {
     let dir = tempfile::tempdir().unwrap();
-    let member = spawned::spawn_retcd(&[
+    let member = spawned::spawn_koris(&[
         OsStr::new("--data-dir"),
         dir.path().as_os_str(),
         OsStr::new("--wal-keep-purged"),
@@ -98,7 +98,7 @@ async fn a_running_member_serves_the_robustness_suite() {
     kv.compact(pb::CompactionRequest { revision: first_rev, physical: false }).await.unwrap();
 
     // Read while the member runs, as the suite does.
-    let out = tokio::process::Command::new(env!("CARGO_BIN_EXE_retcd"))
+    let out = tokio::process::Command::new(env!("CARGO_BIN_EXE_koris"))
         .arg("--data-dir")
         .arg(dir.path())
         .arg("persisted-requests")

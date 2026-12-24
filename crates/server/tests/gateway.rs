@@ -12,14 +12,14 @@ use std::sync::Arc;
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
-use fastetcd_proto::etcdserverpb::kv_server::KvServer;
-use fastetcd_server::auth::{AuthInterceptor, AuthService};
-use fastetcd_server::cluster::ClusterService;
-use fastetcd_server::gateway::Gateway;
-use fastetcd_server::kv::KvService;
-use fastetcd_server::lease::LeaseService;
-use fastetcd_server::maintenance::MaintenanceService;
-use fastetcd_server::traffic::{GrpcHandledLabels, Traffic};
+use koris_proto::etcdserverpb::kv_server::KvServer;
+use koris_server::auth::{AuthInterceptor, AuthService};
+use koris_server::cluster::ClusterService;
+use koris_server::gateway::Gateway;
+use koris_server::kv::KvService;
+use koris_server::lease::LeaseService;
+use koris_server::maintenance::MaintenanceService;
+use koris_server::traffic::{GrpcHandledLabels, Traffic};
 use serde_json::{json, Value};
 
 struct Env {
@@ -31,7 +31,7 @@ struct Env {
 async fn start() -> Env {
     let h = start_test_server_full().await;
     let state = h.state.clone();
-    let directory: fastetcd_server::cluster::MemberDirectory =
+    let directory: koris_server::cluster::MemberDirectory =
         Arc::new(tokio::sync::RwLock::new(std::collections::BTreeMap::new()));
     ClusterService::seed_self(
         &directory,
@@ -46,12 +46,12 @@ async fn start() -> Env {
     let gw = Gateway {
         kv: kv.clone(),
         lease: LeaseService::new(state.clone()),
-        cluster: ClusterService::new(state.clone(), 1, fastetcd_raft::network::empty_peers(), directory),
+        cluster: ClusterService::new(state.clone(), 1, koris_raft::network::empty_peers(), directory),
         maintenance: MaintenanceService::new(state.clone()),
         auth: AuthService::new(state.clone()),
-        watch: fastetcd_server::watch::WatchService::new(state.clone()),
-        lock: fastetcd_server::concurrency::LockService::new(state.clone()),
-        election: fastetcd_server::concurrency::ElectionService::new(state.clone()),
+        watch: koris_server::watch::WatchService::new(state.clone()),
+        lock: koris_server::concurrency::LockService::new(state.clone()),
+        election: koris_server::concurrency::ElectionService::new(state.clone()),
         interceptor: interceptor.clone(),
         traffic: state.traffic.clone(),
     };
@@ -60,10 +60,10 @@ async fn start() -> Env {
     let app: axum::Router = routes
         .routes()
         .into_axum_router()
-        .merge(fastetcd_server::gateway::router(gw))
+        .merge(koris_server::gateway::router(gw))
         .layer(axum::middleware::from_fn_with_state(
             state.traffic.clone(),
-            fastetcd_server::traffic::grpc_middleware,
+            koris_server::traffic::grpc_middleware,
         ));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -425,7 +425,7 @@ async fn watch_streams_events_as_json_lines() {
         .state
         .traffic
         .grpc_started
-        .get_or_create(&fastetcd_server::traffic::GrpcLabels {
+        .get_or_create(&koris_server::traffic::GrpcLabels {
             grpc_type: "bidi_stream".into(),
             grpc_service: "etcdserverpb.Watch".into(),
             grpc_method: "Watch".into(),

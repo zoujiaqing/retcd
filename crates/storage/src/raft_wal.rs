@@ -1,6 +1,6 @@
 //! A sequential, segmented write-ahead log of byte records (fastetcd#85).
 //!
-//! This is the raft log's durable form: `fastetcd-raft`'s
+//! This is the raft log's durable form: `koris-raft`'s
 //! `WalLogStore` puts openraft entries, the vote, the committed id and
 //! purges through it. Nothing here knows openraft's types; a record is
 //! a kind, an index and opaque bytes.

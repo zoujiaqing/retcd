@@ -394,7 +394,7 @@ impl Metrics {
                 "fastetcd_auth_diverged",
                 "1 when the last check found members holding different auth state: \
                  auth changes are refused until one is adopted with \
-                 `fastetcd-ctl auth adopt` (fastetcd#32)",
+                 the internal auth adopt operation (fastetcd#32)",
                 auth_diverged,
             );
             reg.register(
@@ -745,7 +745,7 @@ impl CacheMetrics {
         );
     }
 
-    fn refresh(&self, s: fastetcd_storage::mvcc::CacheStats) {
+    fn refresh(&self, s: koris_storage::mvcc::CacheStats) {
         catch_up(&self.hits, s.value_hits);
         catch_up(&self.misses, s.value_misses);
         catch_up(&self.evictions, s.value_evictions);
@@ -756,7 +756,7 @@ impl CacheMetrics {
         self.index_bytes.set(s.index_bytes as i64);
     }
 
-    fn observer(&self) -> fastetcd_storage::mvcc::store::GetObserver {
+    fn observer(&self) -> koris_storage::mvcc::store::GetObserver {
         let label = |v: &str| vec![("cache".to_string(), v.to_string())];
         let hit = self.get_duration.get_or_create(&label("hit")).clone();
         let miss = self.get_duration.get_or_create(&label("miss")).clone();
@@ -951,7 +951,7 @@ impl WalMetrics {
         );
     }
 
-    fn refresh(&self, s: &fastetcd_raft::wal_log_store::WalStats) {
+    fn refresh(&self, s: &koris_raft::wal_log_store::WalStats) {
         let load = |a: &AtomicU64| a.load(Ordering::Relaxed);
         catch_up(&self.fsyncs, load(&s.fsyncs));
         catch_up_seconds(&self.fsync_seconds, load(&s.fsync_nanos));
@@ -976,7 +976,7 @@ impl WalMetrics {
 }
 
 impl WalMetrics {
-    fn refresh_write_behind(&self, s: &fastetcd_storage::write_behind::WriteBehindStats) {
+    fn refresh_write_behind(&self, s: &koris_storage::write_behind::WriteBehindStats) {
         let load = |a: &AtomicU64| a.load(Ordering::Relaxed);
         self.wb_bytes.set(load(&s.layer_bytes) as i64);
         self.wb_layers.set(load(&s.layers) as i64);

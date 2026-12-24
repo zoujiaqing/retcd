@@ -45,4 +45,6 @@ temp/
 **/_generated/
 .protoc/
 test/.stage/
+/default.koris/
+
 /default.retcd/

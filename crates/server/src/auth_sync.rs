@@ -19,7 +19,7 @@
 //!   compared first. If they differ the change is refused with
 //!   `FailedPrecondition`, `fastetcd_auth_diverged` is 1, and the
 //!   operator chooses a member to adopt from (`fastetcd-ctl auth
-//!   members`, then `fastetcd-ctl auth adopt <member>`). Nothing is
+//!   members`, then the internal auth adopt operation). Nothing is
 //!   chosen automatically (owner's decision, 2026-09-28).
 //!
 //! Once every current member is confirmed, later changes skip the survey
@@ -31,11 +31,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_proto::fastetcd_admin as apb;
-use fastetcd_proto::fastetcd_admin::fastetcd_admin_server::FastetcdAdmin;
-use fastetcd_raft::types::{AuthSyncRequest, AuthSyncResponse, NodeId};
-use fastetcd_raft::{auth_status, AuthSyncError, FastetcdLogEntry, FastetcdLogResponse};
-use fastetcd_storage::mvcc::auth::{AuthApplyError, AuthOp};
+use koris_proto::fastetcd_admin as apb;
+use koris_proto::fastetcd_admin::fastetcd_admin_server::FastetcdAdmin;
+use koris_raft::types::{AuthSyncRequest, AuthSyncResponse, NodeId};
+use koris_raft::{auth_status, AuthSyncError, FastetcdLogEntry, FastetcdLogResponse};
+use koris_storage::mvcc::auth::{AuthApplyError, AuthOp};
 use tokio::sync::Mutex;
 use tonic::{Request, Response, Status};
 
@@ -212,13 +212,13 @@ impl AuthGate {
             target: "fastetcd::auth",
             members = %listing.join("; "),
             "members hold different auth state; auth changes are refused until one is \
-             adopted with `fastetcd-ctl auth adopt <member>`"
+             adopted with the internal auth adopt operation"
         );
         Err(Status::failed_precondition(format!(
             "auth changes are refused: members hold different auth state (they kept whatever \
              auth calls each served before auth was replicated). {}. Inspect them with \
-             `fastetcd-ctl auth members`, then replicate the right one to all with \
-             `fastetcd-ctl auth adopt <member>` (fastetcd#32)",
+             the internal auth members operation, then replicate the right one to all with \
+             the internal auth adopt operation (fastetcd#32)",
             listing.join("; ")
         )))
     }

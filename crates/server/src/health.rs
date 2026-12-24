@@ -106,7 +106,7 @@ fn has_leader(state: &ServerState) -> bool {
 async fn read(state: &ServerState, serializable: bool) -> Result<(), String> {
     let run = async {
         if !serializable {
-            let probe = fastetcd_raft::ForwardedRead {
+            let probe = koris_raft::ForwardedRead {
                 key: b"\0".to_vec(),
                 range_end: Vec::new(),
                 limit: 1,

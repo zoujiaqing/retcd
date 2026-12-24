@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use fastetcd_storage::mvcc::{LeaseId, LeaseTtlResult, MvccResult, MvccStore};
+use koris_storage::mvcc::{LeaseId, LeaseTtlResult, MvccResult, MvccStore};
 use openraft::Raft;
 
 use crate::network::WriteForwarder;

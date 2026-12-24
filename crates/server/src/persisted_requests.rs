@@ -9,7 +9,7 @@
 //! runs this instead and converts each line as the suite's
 //! `parseEntryNormal` converts an etcd raft request.
 //!
-//! The log is read with [`fastetcd_raft::wal_log_store::read_history`]:
+//! The log is read with [`koris_raft::wal_log_store::read_history`]:
 //! from its first entry, without changing it, while the member runs. It
 //! is whole only on a member started with `--wal-keep-purged` that never
 //! installed a snapshot; otherwise the command fails, as the suite's
@@ -42,8 +42,8 @@ use base64::Engine;
 use openraft::{Entry, EntryPayload};
 use serde_json::{json, Value};
 
-use fastetcd_raft::{FastetcdLogEntry, TypeConfig};
-use fastetcd_storage::mvcc::{Compare, CompareOp, CompareTarget, Mutation, NestedTxn, TxnOp};
+use koris_raft::{FastetcdLogEntry, TypeConfig};
+use koris_storage::mvcc::{Compare, CompareOp, CompareTarget, Mutation, NestedTxn, TxnOp};
 
 /// The requests in `entries` (the log from its first entry), in order.
 pub fn requests(entries: &[Entry<TypeConfig>]) -> Vec<Value> {
@@ -190,7 +190,7 @@ fn compare(c: &Compare) -> Value {
 /// line.
 pub fn cmd_persisted_requests(data_dir: &std::path::Path) -> anyhow::Result<()> {
     use std::io::Write;
-    let entries = fastetcd_raft::wal_log_store::read_history(data_dir)?;
+    let entries = koris_raft::wal_log_store::read_history(data_dir)?;
     let stdout = std::io::stdout();
     let mut out = std::io::BufWriter::new(stdout.lock());
     for r in requests(&entries) {
@@ -204,7 +204,7 @@ pub fn cmd_persisted_requests(data_dir: &std::path::Path) -> anyhow::Result<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fastetcd_storage::mvcc::RangeOp;
+    use koris_storage::mvcc::RangeOp;
     use openraft::{CommittedLeaderId, LogId};
 
     fn entry(index: u64, payload: EntryPayload<TypeConfig>) -> Entry<TypeConfig> {
@@ -319,8 +319,8 @@ mod tests {
     #[tokio::test]
     async fn lease_ids_match_the_store() {
         let dir = tempfile::tempdir().unwrap();
-        let engine = fastetcd_storage::redb_engine::RedbEngine::open(dir.path().join("t.redb")).unwrap();
-        let mvcc = fastetcd_storage::mvcc::MvccStore::open(std::sync::Arc::new(engine)).await.unwrap();
+        let engine = koris_storage::redb_engine::RedbEngine::open(dir.path().join("t.redb")).unwrap();
+        let mvcc = koris_storage::mvcc::MvccStore::open(std::sync::Arc::new(engine)).await.unwrap();
         let mut ids = LeaseIds::default();
         for id in [0, 0, 7, 3, 0, 20, 0] {
             let applied = mvcc.apply_lease_grant(id, 10, 0).await.unwrap().id;

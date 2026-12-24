@@ -2,7 +2,7 @@
 //!
 //! Grant and Revoke go through Raft (`FastetcdLogEntry::Lease*`). A
 //! keep-alive is renewed in the leader's RAM by its lessor
-//! (`fastetcd_raft::lessor`, fastetcd#92): a follower forwards it, and
+//! (`koris_raft::lessor`, fastetcd#92): a follower forwards it, and
 //! while any member is older than 1.23 it is proposed through Raft as
 //! before. TimeToLive is answered by the leader. Expiry is the leader's
 //! sweeper (`lease_expiry`), which proposes the revoke.
@@ -10,12 +10,12 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::lease_server::Lease;
-use fastetcd_raft::lessor::{Renewal, MAX_LEASE_TTL_SECS};
-use fastetcd_raft::network::TtlForwardError;
-use fastetcd_raft::{FastetcdLogEntry, FastetcdLogResponse};
-use fastetcd_storage::mvcc::Refusal;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::lease_server::Lease;
+use koris_raft::lessor::{Renewal, MAX_LEASE_TTL_SECS};
+use koris_raft::network::TtlForwardError;
+use koris_raft::{FastetcdLogEntry, FastetcdLogResponse};
+use koris_storage::mvcc::Refusal;
 use tokio::sync::mpsc;
 
 /// etcd's minimum lease TTL with its default timing (heartbeat 100 ms,
@@ -83,8 +83,8 @@ async fn time_to_live(
     state: &ServerState,
     id: i64,
     keys: bool,
-) -> Result<Option<fastetcd_storage::mvcc::LeaseTtlResult>, Status> {
-    let internal = |e: fastetcd_storage::mvcc::MvccError| Status::internal(format!("lease_ttl: {e}"));
+) -> Result<Option<koris_storage::mvcc::LeaseTtlResult>, Status> {
+    let internal = |e: koris_storage::mvcc::MvccError| Status::internal(format!("lease_ttl: {e}"));
     let m = state.raft.metrics().borrow().clone();
     match m.current_leader {
         Some(leader) if leader != m.id => {

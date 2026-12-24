@@ -21,8 +21,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_raft::version_gate::GateError;
-use fastetcd_raft::FastetcdLogEntry;
+use koris_raft::version_gate::GateError;
+use koris_raft::FastetcdLogEntry;
 
 use crate::state::ServerState;
 
@@ -41,7 +41,7 @@ pub fn follow(state: Arc<ServerState>) {
             if state.sm.mvcc().has_put_versions() {
                 return;
             }
-            if !fastetcd_raft::precheck::is_leader(&state.raft) {
+            if !koris_raft::precheck::is_leader(&state.raft) {
                 continue;
             }
             match state.put_versions_gate.check(&state.raft, &state.forwarder).await {

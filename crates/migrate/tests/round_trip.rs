@@ -6,13 +6,13 @@ use std::ops::Bound;
 use std::sync::Arc;
 
 use bbolt_rs::{Bolt, BucketRwApi, DbApi, DbRwAPI, TxRwRefApi};
-use fastetcd_proto::mvccpb;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::mvccpb;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
 use prost::Message;
 use tempfile::tempdir;
 
-use fastetcd_migrate::{migrate_snapshot, migrate_snapshot_with_mode, MigrationMode};
+use koris_migrate::{migrate_snapshot, migrate_snapshot_with_mode, MigrationMode};
 
 /// Build a bolt key in etcd's format: `main_rev_be(8) || sub_rev_be(8)`
 /// optionally followed by `b't'` for tombstones.
@@ -73,7 +73,7 @@ async fn migrates_latest_value_per_key_and_skips_tombstones() {
     assert_eq!(summary.revision_after, 2);
 
     // 3. Re-open the target MvccStore and verify contents.
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(target.join("fastetcd.redb")).unwrap());
     let mvcc = MvccStore::open(engine).await.unwrap();
     let snap = engine_snapshot(&mvcc).await;
@@ -136,7 +136,7 @@ async fn preserve_revisions_keeps_history_visible_via_range_at_rev() {
     assert_eq!(summary.revision_after, 3);
 
     // Open the target and verify Range at each historical revision.
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(target.join("fastetcd.redb")).unwrap());
     let mvcc = MvccStore::open(engine).await.unwrap();
     for (rev, want_value) in [(1i64, b"v1".as_ref()), (2, b"v2"), (3, b"v3")] {
@@ -185,7 +185,7 @@ async fn preserve_revisions_keeps_every_generation() {
     assert_eq!((summary.scanned, summary.tombstones, summary.imported), (9, 3, 1));
     assert_eq!(summary.revision_after, 9);
 
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(target.join("fastetcd.redb")).unwrap());
     let mvcc = MvccStore::open(engine).await.unwrap();
     // (revision, Some((value, create_revision, version)) or None when deleted)
@@ -220,7 +220,7 @@ async fn preserve_revisions_keeps_every_generation() {
     assert_eq!(at8.kvs[0].value, b"g");
     // A put after the import continues the live generation.
     let (rev, _) = mvcc
-        .apply(&[fastetcd_storage::mvcc::Mutation::Put {
+        .apply(&[koris_storage::mvcc::Mutation::Put {
             key: b"k".to_vec(),
             value: b"c3".to_vec(),
             lease: 0,
@@ -268,7 +268,7 @@ fn lease_bytes(id: i64, ttl: i64, remaining: i64) -> Vec<u8> {
 /// each, a key on a lease the snapshot no longer has, two roles, two
 /// users (bcrypt passwords, as etcd stores them) and auth on.
 fn build_snapshot_with_leases_and_auth(path: &std::path::Path) {
-    use fastetcd_proto::authpb;
+    use koris_proto::authpb;
     let mut db = Bolt::open(path).expect("open rw bolt");
     db.update(|mut tx| -> bbolt_rs::Result<()> {
         let mut keys = tx.create_bucket(b"key")?;
@@ -305,8 +305,8 @@ fn build_snapshot_with_leases_and_auth(path: &std::path::Path) {
     .expect("build snapshot");
 }
 
-async fn open_store(dir: &std::path::Path) -> (Arc<dyn fastetcd_storage::KvStore>, MvccStore) {
-    let engine: Arc<dyn fastetcd_storage::KvStore> =
+async fn open_store(dir: &std::path::Path) -> (Arc<dyn koris_storage::KvStore>, MvccStore) {
+    let engine: Arc<dyn koris_storage::KvStore> =
         Arc::new(RedbEngine::open(dir.join("fastetcd.redb")).unwrap());
     let mvcc = MvccStore::open(engine.clone()).await.unwrap();
     (engine, mvcc)
@@ -314,7 +314,7 @@ async fn open_store(dir: &std::path::Path) -> (Arc<dyn fastetcd_storage::KvStore
 
 #[tokio::test]
 async fn leases_and_auth_are_imported() {
-    use fastetcd_storage::mvcc::auth::{StoredRole, StoredUser, TABLE_AUTH_ROLES, TABLE_AUTH_STATE, TABLE_AUTH_USERS};
+    use koris_storage::mvcc::auth::{StoredRole, StoredUser, TABLE_AUTH_ROLES, TABLE_AUTH_STATE, TABLE_AUTH_USERS};
     for mode in [MigrationMode::LatestOnly, MigrationMode::PreserveRevisions] {
         let dir = tempdir().unwrap();
         let snap = dir.path().join("snapshot.db");
@@ -391,7 +391,7 @@ async fn an_etcdctl_snapshot_with_its_trailing_sha256_migrates_and_a_bad_one_is_
 /// (fastetcd#209). A failed import leaves the directory untouched.
 #[tokio::test]
 async fn a_forced_migration_moves_the_old_raft_state_aside() {
-    use fastetcd_storage::mvcc::Mutation;
+    use koris_storage::mvcc::Mutation;
     let dir = tempdir().unwrap();
     let snap = dir.path().join("snapshot.db");
     build_snapshot_with_leases_and_auth(&snap);

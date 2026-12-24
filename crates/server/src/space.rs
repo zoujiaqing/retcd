@@ -108,7 +108,7 @@ pub struct RewriteConfig {
     pub min_file_bytes: u64,
     /// How often to check.
     pub interval: Duration,
-    /// The copy's throttle ([`fastetcd_storage::KvStore::rewrite`]).
+    /// The copy's throttle ([`koris_storage::KvStore::rewrite`]).
     pub pace: u32,
 }
 
@@ -424,7 +424,7 @@ impl SpaceGuard {
 
     pub async fn in_use_bytes(
         &self,
-        engine: &Arc<dyn fastetcd_storage::KvStore>,
+        engine: &Arc<dyn koris_storage::KvStore>,
         max_age: Duration,
     ) -> u64 {
         self.measure_in_use_if_due(max_age, || engine.usage()).await;
@@ -457,8 +457,8 @@ impl SpaceGuard {
                 self.db_bytes.load(Ordering::Relaxed)
             });
         let snapshot_bytes = state.sm.snapshot_bytes();
-        let data_dir_bytes = fastetcd_storage::fs_space::dir_allocated(&self.data_dir);
-        let fs = fastetcd_storage::fs_space::probe(&self.data_dir);
+        let data_dir_bytes = koris_storage::fs_space::dir_allocated(&self.data_dir);
+        let fs = koris_storage::fs_space::probe(&self.data_dir);
 
         let used = used_bytes(data_dir_bytes, db_bytes, snapshot_bytes);
         let capacity = self.capacity_bytes(used, fs.map(|f| f.available));
@@ -488,7 +488,7 @@ impl SpaceGuard {
     /// due and none is running (#166).
     pub async fn measure_in_use_if_due<F>(&self, max_age: Duration, usage: impl FnOnce() -> F)
     where
-        F: std::future::Future<Output = fastetcd_storage::StorageResult<fastetcd_storage::StoreUsage>>,
+        F: std::future::Future<Output = koris_storage::StorageResult<koris_storage::StoreUsage>>,
     {
         let last_walk = Duration::from_nanos(self.in_use_walk_nanos.load(Ordering::Relaxed));
         if in_use_walk_due(self.since_in_use_measured(), max_age, last_walk)
@@ -933,7 +933,7 @@ mod tests {
         let walk = |walks: Arc<AtomicUsize>, bytes: u64| async move {
             walks.fetch_add(1, Ordering::SeqCst);
             tokio::time::sleep(Duration::from_millis(200)).await;
-            Ok(fastetcd_storage::StoreUsage { file_bytes: bytes, in_use_bytes: bytes, fragmented_bytes: 0 })
+            Ok(koris_storage::StoreUsage { file_bytes: bytes, in_use_bytes: bytes, fragmented_bytes: 0 })
         };
         let mut callers = Vec::new();
         for _ in 0..5 {

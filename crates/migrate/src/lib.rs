@@ -25,10 +25,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::bolt::BoltFile;
-use fastetcd_proto::{authpb, mvccpb};
-use fastetcd_storage::mvcc::auth::{AuthOp, PermType, StoredPermission};
-use fastetcd_storage::mvcc::{BulkKey, KvRecord, Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_proto::{authpb, mvccpb};
+use koris_storage::mvcc::auth::{AuthOp, PermType, StoredPermission};
+use koris_storage::mvcc::{BulkKey, KvRecord, Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
 use prost::Message;
 
 /// Result of a successful migration.
@@ -302,7 +302,7 @@ pub async fn migrate_snapshot_with_mode(
         std::fs::remove_file(&staging)?; // a previous run that failed
     }
 
-    let engine: Arc<dyn fastetcd_storage::KvStore> = Arc::new(RedbEngine::open(&staging)?);
+    let engine: Arc<dyn koris_storage::KvStore> = Arc::new(RedbEngine::open(&staging)?);
     let mvcc = MvccStore::open(engine).await?;
 
     // The leases first, so each key is attached to its lease as written.

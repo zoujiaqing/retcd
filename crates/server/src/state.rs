@@ -11,11 +11,11 @@ use crate::auth_sync::AuthGate;
 use crate::recovery::RecoveryAlarm;
 use crate::space::SpaceGuard;
 use crate::traffic::{GaugeHold, Traffic};
-use fastetcd_raft::precheck::{self, PrecheckError};
-use fastetcd_raft::{ProposeError, Proposer};
-use fastetcd_raft::types::MembershipChange;
-use fastetcd_storage::mvcc::Refusal;
-use fastetcd_raft::{
+use koris_raft::precheck::{self, PrecheckError};
+use koris_raft::{ProposeError, Proposer};
+use koris_raft::types::MembershipChange;
+use koris_storage::mvcc::Refusal;
+use koris_raft::{
     FastetcdLogEntry, FastetcdLogResponse, FastetcdStateMachine, TypeConfig, WriteForwarder,
 };
 
@@ -57,7 +57,7 @@ pub struct ServerState {
     /// the applied index, which the committed index is never below.
     pub committed_index: Option<Arc<AtomicU64>>,
     /// The raft WAL's counters, for `/metrics` (fastetcd#85).
-    pub wal: Option<Arc<fastetcd_raft::wal_log_store::WalStats>>,
+    pub wal: Option<Arc<koris_raft::wal_log_store::WalStats>>,
     /// Members the leader last found older than 1.10 while the log holds
     /// batched entries they cannot read (`batch_guard`, fastetcd#77).
     pub older_members: Arc<AtomicU64>,
@@ -74,16 +74,16 @@ pub struct ServerState {
     /// binary's, or a newer one a test runs it as (fastetcd#202).
     pub this_version: String,
     /// The write-behind layer's counters (fastetcd#85).
-    pub write_behind: Option<Arc<fastetcd_storage::write_behind::WriteBehindStats>>,
+    pub write_behind: Option<Arc<koris_storage::write_behind::WriteBehindStats>>,
     /// Serves a sole-voter leader's read index without RaftCore
     /// (fastetcd#71). `None`: every read barrier is openraft's.
-    pub read_index: Option<fastetcd_raft::LocalReadIndex>,
+    pub read_index: Option<koris_raft::LocalReadIndex>,
     /// Batches proposals (group commit, fastetcd#75). `None`: each
     /// proposal is its own `client_write`.
     pub proposer: Option<Proposer>,
     /// The leader's lease deadlines: keep-alives renewed in RAM
     /// (fastetcd#92). The peer service shares it.
-    pub lessor: fastetcd_raft::lessor::Lessor,
+    pub lessor: koris_raft::lessor::Lessor,
     /// etcd's `--max-request-bytes` (fastetcd#54): a proposal whose
     /// encoded entry is larger is refused. `None`: no such check.
     pub max_request_bytes: Option<u64>,
@@ -100,7 +100,7 @@ impl ServerState {
         let auth = sm.mvcc().auth_memory().clone();
         let mvcc = sm.mvcc().clone();
         let lessor =
-            fastetcd_raft::lessor::Lessor::new(raft.clone(), sm.mvcc().clone(), forwarder.clone(), None);
+            koris_raft::lessor::Lessor::new(raft.clone(), sm.mvcc().clone(), forwarder.clone(), None);
         Self {
             lessor,
             raft,
@@ -161,14 +161,14 @@ impl ServerState {
     /// Report the write-behind layer's counters on `/metrics` (fastetcd#85).
     pub fn with_write_behind_stats(
         mut self,
-        stats: Arc<fastetcd_storage::write_behind::WriteBehindStats>,
+        stats: Arc<koris_storage::write_behind::WriteBehindStats>,
     ) -> Self {
         self.write_behind = Some(stats);
         self
     }
 
     /// Report the raft WAL's counters on `/metrics` (fastetcd#85).
-    pub fn with_wal_stats(mut self, stats: Arc<fastetcd_raft::wal_log_store::WalStats>) -> Self {
+    pub fn with_wal_stats(mut self, stats: Arc<koris_raft::wal_log_store::WalStats>) -> Self {
         self.wal = Some(stats);
         self
     }
@@ -183,8 +183,8 @@ impl ServerState {
     /// Let a sole-voter leader serve linearizable reads from its own
     /// log and state machine progress (fastetcd#71): `progress` from
     /// the node's `WalLogStore`, and its state machine's applied index.
-    pub fn with_local_read_index(mut self, progress: fastetcd_raft::kv_log_store::LogProgress) -> Self {
-        self.read_index = Some(fastetcd_raft::LocalReadIndex::new(
+    pub fn with_local_read_index(mut self, progress: koris_raft::kv_log_store::LogProgress) -> Self {
+        self.read_index = Some(koris_raft::LocalReadIndex::new(
             progress,
             self.sm.applied_index(),
         ));
@@ -195,7 +195,7 @@ impl ServerState {
     /// The lessor confirms leadership through the read index, once there
     /// is one.
     fn renew_lessor(&mut self) {
-        self.lessor = fastetcd_raft::lessor::Lessor::new(
+        self.lessor = koris_raft::lessor::Lessor::new(
             self.raft.clone(),
             self.sm.mvcc().clone(),
             self.forwarder.clone(),
@@ -210,10 +210,10 @@ impl ServerState {
     /// `proposer`).
     pub fn with_peer_read_index_and_batching(
         mut self,
-        progress: fastetcd_raft::kv_log_store::LogProgress,
+        progress: koris_raft::kv_log_store::LogProgress,
     ) -> Self {
         self.read_index = Some(
-            fastetcd_raft::LocalReadIndex::new(progress.clone(), self.sm.applied_index())
+            koris_raft::LocalReadIndex::new(progress.clone(), self.sm.applied_index())
                 .with_peers(self.forwarder.clone()),
         );
         self.proposer = Some(Proposer::spawn(
@@ -291,7 +291,7 @@ impl ServerState {
         let _pending = GaugeHold::new(&self.traffic.proposals_pending, 1);
         // On the leader, refuse a put naming a lease that does not exist
         // (#19), and a request the state machine would refuse (#49),
-        // before proposing it (see `fastetcd_raft::precheck`). A follower
+        // before proposing it (see `koris_raft::precheck`). A follower
         // forwards and the leader checks.
         if precheck::is_leader(&self.raft) {
             match precheck::check(&self.raft, self.read_index.as_ref(), self.sm.mvcc(), &entry).await {
@@ -351,9 +351,9 @@ impl ServerState {
     /// `None` from a leader older than that.
     pub async fn linearize_read(
         &self,
-        read: &fastetcd_raft::ForwardedRead,
-    ) -> Result<Option<(fastetcd_storage::mvcc::RangeResult, Option<i64>)>, Status> {
-        match fastetcd_raft::read_barrier(&self.raft, self.read_index.as_ref()).await {
+        read: &koris_raft::ForwardedRead,
+    ) -> Result<Option<(koris_storage::mvcc::RangeResult, Option<i64>)>, Status> {
+        match koris_raft::read_barrier(&self.raft, self.read_index.as_ref()).await {
             Ok(()) => Ok(None),
             Err(e) => {
                 if let Some(fwd) = e.forward_to_leader::<openraft::BasicNode>() {
@@ -380,14 +380,14 @@ impl ServerState {
     /// Add a learner, forwarding to the leader if this node isn't it.
     pub async fn propose_add_learner(
         &self,
-        node_id: fastetcd_raft::NodeId,
+        node_id: koris_raft::NodeId,
         addr: &str,
     ) -> Result<(), Status> {
         let change = MembershipChange::AddLearner { node_id, addr: addr.to_string() };
         if let Some(sent) = self.membership_to_leader(&change).await {
             return sent;
         }
-        match fastetcd_raft::network::change_membership_waiting(&self.raft, || {
+        match koris_raft::network::change_membership_waiting(&self.raft, || {
             self.raft.add_learner(node_id, openraft::BasicNode::new(addr), false)
         })
         .await
@@ -413,13 +413,13 @@ impl ServerState {
     /// isn't it.
     pub async fn propose_set_voters(
         &self,
-        voters: std::collections::BTreeSet<fastetcd_raft::NodeId>,
+        voters: std::collections::BTreeSet<koris_raft::NodeId>,
     ) -> Result<(), Status> {
         let change = MembershipChange::SetVoters { voters: voters.iter().copied().collect() };
         if let Some(sent) = self.membership_to_leader(&change).await {
             return sent;
         }
-        match fastetcd_raft::network::change_membership_waiting(&self.raft, || {
+        match koris_raft::network::change_membership_waiting(&self.raft, || {
             self.raft.change_membership(voters.clone(), false)
         })
         .await
@@ -445,15 +445,15 @@ impl ServerState {
     /// node isn't it. The caller checks that `node_id` is a member.
     pub async fn propose_set_node_addr(
         &self,
-        node_id: fastetcd_raft::NodeId,
+        node_id: koris_raft::NodeId,
         addr: &str,
     ) -> Result<(), Status> {
         let forwarded = MembershipChange::SetNodeAddr { node_id, addr: addr.to_string() };
         if let Some(sent) = self.membership_to_leader(&forwarded).await {
             return sent;
         }
-        let change = fastetcd_raft::network::set_node_addr(node_id, addr);
-        match fastetcd_raft::network::change_membership_waiting(&self.raft, || {
+        let change = koris_raft::network::set_node_addr(node_id, addr);
+        match koris_raft::network::change_membership_waiting(&self.raft, || {
             self.raft.change_membership(change.clone(), false)
         })
         .await
@@ -497,13 +497,13 @@ impl ServerState {
     /// ForwardToLeader to the client instead is the #7 compat gap.
     async fn forward_membership<E>(
         &self,
-        err: &openraft::error::RaftError<fastetcd_raft::NodeId, E>,
+        err: &openraft::error::RaftError<koris_raft::NodeId, E>,
         change: MembershipChange,
     ) -> Option<Result<(), Status>>
     where
         E: std::error::Error
             + openraft::TryAsRef<
-                openraft::error::ForwardToLeader<fastetcd_raft::NodeId, openraft::BasicNode>,
+                openraft::error::ForwardToLeader<koris_raft::NodeId, openraft::BasicNode>,
             >,
     {
         let fwd = err.forward_to_leader::<openraft::BasicNode>()?;
@@ -538,8 +538,8 @@ pub fn refusal_status(r: &Refusal) -> Status {
 pub async fn response_header(
     state: &ServerState,
     revision: i64,
-) -> fastetcd_proto::etcdserverpb::ResponseHeader {
-    fastetcd_proto::etcdserverpb::ResponseHeader {
+) -> koris_proto::etcdserverpb::ResponseHeader {
+    koris_proto::etcdserverpb::ResponseHeader {
         cluster_id: state.cluster_id.load(std::sync::atomic::Ordering::Relaxed),
         member_id: state.member_id,
         revision,

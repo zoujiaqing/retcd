@@ -1,4 +1,4 @@
-name: retcd Linux
+name: Koris Linux
 on:
   push:
     branches: [main]

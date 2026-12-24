@@ -31,10 +31,10 @@ use std::sync::Arc;
 
 use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
-use fastetcd_proto::authpb;
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::auth_server::Auth;
-use fastetcd_storage::mvcc::auth::{
+use koris_proto::authpb;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::auth_server::Auth;
+use koris_storage::mvcc::auth::{
     AuthOp, PermType, StoredPermission, StoredRole, StoredUser, TABLE_AUTH_ROLES,
     TABLE_AUTH_USERS,
 };
@@ -48,7 +48,7 @@ use crate::state::{response_header, ServerState};
 
 /// Auth's in-memory state: the enabled flag and the token set. The one
 /// the server uses is `sm.mvcc().auth_memory()`, updated by raft apply.
-pub type AuthState = fastetcd_storage::mvcc::auth::AuthMemory;
+pub type AuthState = koris_storage::mvcc::auth::AuthMemory;
 
 /// A new random 32-byte token, hex encoded.
 fn new_token() -> String {
@@ -173,7 +173,7 @@ fn hash_password(plain: &str) -> Result<String, Status> {
 
 fn verify_password(plain: &str, hash_phc: &str) -> bool {
     // etcd's bcrypt hash (`$2a$`/`$2b$`/`$2y$`), carried over as is by
-    // `fastetcd-migrate` (#60): its users keep their passwords. Hashes
+    // `koris-migrate` (#60): its users keep their passwords. Hashes
     // fastetcd makes itself are argon2.
     if hash_phc.starts_with("$2") {
         return bcrypt::verify(plain, hash_phc).unwrap_or(false);

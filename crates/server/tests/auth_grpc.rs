@@ -3,8 +3,8 @@
 mod common;
 use common::start_test_server_full;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::auth_client::AuthClient;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::auth_client::AuthClient;
 
 #[tokio::test]
 async fn user_add_get_delete() {
@@ -49,7 +49,7 @@ async fn role_add_grant_permission_get() {
     .unwrap();
     c.role_grant_permission(pb::AuthRoleGrantPermissionRequest {
         name: "readers".to_string(),
-        perm: Some(fastetcd_proto::authpb::Permission {
+        perm: Some(koris_proto::authpb::Permission {
             perm_type: 0, // READ
             key: b"/foo".to_vec(),
             range_end: b"/fop".to_vec(),

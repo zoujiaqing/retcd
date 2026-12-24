@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_server::startup::Startup;
+use koris_server::startup::Startup;
 use tokio::time::{sleep, Instant};
 
 const STALL: Duration = Duration::from_secs(3);
@@ -29,7 +29,7 @@ async fn livez(base: &str) -> (u16, String) {
 
 /// Wait, doing nothing (no I/O, next to no CPU), until the start is seen
 /// to stall; `None` if it never is within `within`.
-async fn stalls_within(status: &fastetcd_server::startup::StartupStatus, within: Duration) -> Option<Duration> {
+async fn stalls_within(status: &koris_server::startup::StartupStatus, within: Duration) -> Option<Duration> {
     let t = Instant::now();
     while t.elapsed() < within {
         sleep(Duration::from_millis(500)).await;
@@ -46,7 +46,7 @@ async fn a_blocked_start_fails_livez_and_a_working_one_does_not() {
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
     let startup = Startup::with_timing(STALL, SAMPLE_EVERY);
     let status = startup.status();
-    let _early = fastetcd_server::metrics::spawn_early_server(port, status.clone());
+    let _early = koris_server::metrics::spawn_early_server(port, status.clone());
     let base = format!("http://{port}");
 
     if !cfg!(target_os = "linux") {

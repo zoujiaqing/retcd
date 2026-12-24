@@ -17,12 +17,12 @@ use async_trait::async_trait;
 use openraft::{Config, Raft, RaftMetrics};
 use tempfile::tempdir;
 
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
-use fastetcd_raft::{read_barrier, FastetcdStateMachine, LocalReadIndex};
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, Snapshot, StorageResult, WriteBatch, WriteOptions};
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
+use koris_raft::{read_barrier, FastetcdStateMachine, LocalReadIndex};
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, Snapshot, StorageResult, WriteBatch, WriteOptions};
 
 const FSYNC: Duration = Duration::from_millis(100);
 

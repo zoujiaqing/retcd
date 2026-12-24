@@ -5,7 +5,7 @@
 //! Ignored by default because it measures the disk, not the code:
 //!
 //! ```text
-//! cargo test --release -p fastetcd-storage --test two_phase_commit_cost -- --ignored --nocapture
+//! cargo test --release -p koris-storage --test two_phase_commit_cost -- --ignored --nocapture
 //! ```
 //!
 //! Each commit is one small key, and redb fsyncs every commit either

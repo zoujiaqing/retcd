@@ -1,6 +1,6 @@
-# retcd v1 · Neton 1.2.0 控制面
+# Koris v1 · Neton 1.2.0 控制面
 
-retcd 是独立服务。继承 fastetcd 的 OpenRaft、MVCC、持久化、租约和内部节点通信。保留原存储格式与版权。客户端入口只用 msgtrans 2 的 TCP Request/Response，内部调用同一组已鉴权的服务方法，禁止回环代理、旁路写存储或双写。明文仅允许回环，远程要求 TLS 和已启用的鉴权，不得静默降级。
+Koris 是独立服务。继承 fastetcd 的 OpenRaft、MVCC、持久化、租约和内部节点通信。保留原存储格式与版权。客户端入口只用 msgtrans 2 的 TCP Request/Response，内部调用同一组已鉴权的服务方法，禁止回环代理、旁路写存储或双写。明文仅允许回环，远程要求 TLS 和已启用的鉴权，不得静默降级。
 
 ## 协议
 
@@ -12,7 +12,7 @@ bizType 1 表示 v1。关联与分帧由 msgtrans 负责。UTF-8 JSON 请求含 
 
 ## Neton
 
-可选 neton-retcd 通过 msgtrans-kotlin 连接，不把协议依赖放进 core。按环境隔离键前缀，实例使用租约键。配置在同一事务中创建不可变版本并切换 current。复用 ExternalConfigSource、ConfigRef 和 ServiceAddressSource。控制面故障须与权威空集合区分，坏配置保留最后有效版本。业务不依赖 retcd revision 或传输类型。
+可选 neton-koris 通过 msgtrans-kotlin 连接，不把协议依赖放进 core。按环境隔离键前缀，实例使用租约键。配置在同一事务中创建不可变版本并切换 current。复用 ExternalConfigSource、ConfigRef 和 ServiceAddressSource。控制面故障须与权威空集合区分，坏配置保留最后有效版本。业务不依赖 koris revision 或传输类型。
 
 ## v1 字段与上限
 
@@ -45,8 +45,12 @@ bizType 1 表示 v1。关联与分帧由 msgtrans 负责。UTF-8 JSON 请求含 
 
 ### 就绪与停机
 
-retcd 启动先开放独立的监控端口，/readyz 保持未就绪。msgtrans 完成本地 TCP 会话接入后才安装完整健康路由，再由现有 Raft 就绪条件裁定。10 秒内无法确认接入则停止启动。SIGTERM 先排空 msgtrans 并释放分发入口，再停 Raft 并同步 MVCC。监控线程不得持有超出服务生命周期的数据库强引用。通过同目录重启和检查日志同时验证数据与关闭状态。
+koris 启动先开放独立的监控端口，/readyz 保持未就绪。msgtrans 完成本地 TCP 会话接入后才安装完整健康路由，再由现有 Raft 就绪条件裁定。10 秒内无法确认接入则停止启动。SIGTERM 先排空 msgtrans 并释放分发入口，再停 Raft 并同步 MVCC。监控线程不得持有超出服务生命周期的数据库强引用。通过同目录重启和检查日志同时验证数据与关闭状态。
 
 ## RT-06～08 独立接入
 
 删除旧客户端 gRPC 入口和健康服务，监控仅在独立端口。OpenRaft 内部 peer 暂保留 tonic。非回环监听要求 msgtrans tcp-tls 完整 PEM 证书链、私钥和已启用的鉴权。Native 客户端用指定信任根校验 DNS 或 IP，失败禁止回退明文。非回环禁止关闭鉴权。三节点使用独立进程、端口、持久化目录和同一初始成员表，验证提交、主节点终止、重选与恢复追平。Linux CI 构建服务端并运行相同 Kotlin/Native 契约，区分主机执行与交叉编译。
+
+## 名称与兼容边界
+
+Koris 由 koris-server、koris-raft、koris-storage、koris-proto 和 koris-migrate 组成。Rust 端维护本协议和行为，Neton 的 neton-koris 在 CI 中固定完整服务端提交。包名调整不改变 bizType 1、持久化格式及已有节点的 peer RPC 名称。新旧客户端互通通过真实请求与重启验收。

@@ -9,10 +9,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::cluster_server::Cluster;
-use fastetcd_raft::network::PeerEndpoints;
-use fastetcd_raft::types::NodeId;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::cluster_server::Cluster;
+use koris_raft::network::PeerEndpoints;
+use koris_raft::types::NodeId;
 use tokio::sync::RwLock;
 use tonic::{Request, Response, Status};
 
@@ -316,7 +316,7 @@ impl Cluster for ClusterService {
 }
 
 async fn current_voter_set(
-    raft: &openraft::Raft<fastetcd_raft::types::TypeConfig>,
+    raft: &openraft::Raft<koris_raft::types::TypeConfig>,
 ) -> BTreeSet<NodeId> {
     let m = raft.metrics().borrow().membership_config.clone();
     m.voter_ids().collect()
@@ -376,7 +376,7 @@ pub fn reconcile(
 /// before it started (which may differ from `--initial-cluster`), and
 /// again on every change, until raft shuts down.
 pub fn follow_membership(
-    raft: openraft::Raft<fastetcd_raft::types::TypeConfig>,
+    raft: openraft::Raft<koris_raft::types::TypeConfig>,
     peers: PeerEndpoints,
     directory: MemberDirectory,
     self_id: NodeId,

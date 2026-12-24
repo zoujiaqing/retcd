@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_raft::network::{unreachable_backoff, GrpcNetworkFactory};
-use fastetcd_raft::types::TypeConfig;
+use koris_raft::network::{unreachable_backoff, GrpcNetworkFactory};
+use koris_raft::types::TypeConfig;
 use openraft::error::RPCError;
 use openraft::network::{RPCOption, RaftNetwork, RaftNetworkFactory};
 use openraft::raft::AppendEntriesRequest;

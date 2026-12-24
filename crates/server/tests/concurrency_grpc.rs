@@ -6,14 +6,14 @@ use common::start_test_server_full;
 
 use std::time::Duration;
 
-use fastetcd_proto::authpb;
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::auth_client::AuthClient;
-use fastetcd_proto::etcdserverpb::lease_client::LeaseClient;
-use fastetcd_proto::v3electionpb as epb;
-use fastetcd_proto::v3electionpb::election_client::ElectionClient;
-use fastetcd_proto::v3lockpb as lpb;
-use fastetcd_proto::v3lockpb::lock_client::LockClient;
+use koris_proto::authpb;
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::auth_client::AuthClient;
+use koris_proto::etcdserverpb::lease_client::LeaseClient;
+use koris_proto::v3electionpb as epb;
+use koris_proto::v3electionpb::election_client::ElectionClient;
+use koris_proto::v3lockpb as lpb;
+use koris_proto::v3lockpb::lock_client::LockClient;
 use tonic::metadata::MetadataValue;
 use tonic::{Code, Request};
 
@@ -226,14 +226,14 @@ async fn a_lock_needs_write_on_its_prefix() {
 /// deleted, as one table replacement. Nothing is broadcast, as for a real
 /// install; no write follows it.
 async fn install_snapshot_deleting(h: &common::TestServerHandles, keys: &[Vec<u8>]) {
-    use fastetcd_storage::kvstore::{KvStore, WriteBatch, WriteOptions};
-    use fastetcd_storage::mvcc::{Mutation, MvccStore};
+    use koris_storage::kvstore::{KvStore, WriteBatch, WriteOptions};
+    use koris_storage::mvcc::{Mutation, MvccStore};
     use std::ops::Bound;
     const TABLES: [&str; 3] = ["mvcc_kv", "mvcc_idx", "mvcc_meta"];
     let mvcc = h.state.sm.mvcc();
     let dir = tempfile::tempdir().unwrap();
     let leader_engine: std::sync::Arc<dyn KvStore> =
-        std::sync::Arc::new(fastetcd_storage::redb_engine::RedbEngine::open(dir.path().join("leader.redb")).unwrap());
+        std::sync::Arc::new(koris_storage::redb_engine::RedbEngine::open(dir.path().join("leader.redb")).unwrap());
     let mine = mvcc.engine().snapshot().await.unwrap();
     let mut copy = WriteBatch::new();
     for t in TABLES {
@@ -291,8 +291,8 @@ async fn a_waiting_lock_follows_a_snapshot_that_deletes_its_predecessor() {
 /// delete without waiting for a later write.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_campaign_observe_and_watch_follow_a_snapshot_that_deletes_the_leader() {
-    use fastetcd_proto::etcdserverpb::watch_client::WatchClient;
-    use fastetcd_proto::mvccpb;
+    use koris_proto::etcdserverpb::watch_client::WatchClient;
+    use koris_proto::mvccpb;
     let h = start_test_server_full().await;
     let (la, lb) = (grant(&h.endpoint, 60).await, grant(&h.endpoint, 60).await);
     let mut c = ElectionClient::connect(h.endpoint.clone()).await.unwrap();

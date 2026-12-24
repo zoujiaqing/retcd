@@ -7,7 +7,7 @@ mod spawned;
 async fn metrics_port_serves_http_health() {
     let dir = tempfile::tempdir().unwrap();
     // Ports it cannot lose, and its output kept for a failure (#63).
-    let mut member = spawned::spawn_retcd(&[std::ffi::OsStr::new("--data-dir"), dir.path().as_os_str()]).await;
+    let mut member = spawned::spawn_koris(&[std::ffi::OsStr::new("--data-dir"), dir.path().as_os_str()]).await;
     let base = format!("http://{}:{}", member.host, member.metrics_port);
     let client = reqwest::Client::new();
 

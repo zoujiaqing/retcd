@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_raft::{dial_peer_with, empty_peers, DialOptions, FastetcdLogEntry, WriteForwarder};
+use koris_raft::{dial_peer_with, empty_peers, DialOptions, FastetcdLogEntry, WriteForwarder};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::Instant;
@@ -67,7 +67,7 @@ async fn a_tls_handshake_that_never_completes_times_out() {
     params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     let key = rcgen::KeyPair::generate().unwrap();
     let ca = params.self_signed(&key).unwrap();
-    fastetcd_server::tls::ensure_provider();
+    koris_server::tls::ensure_provider();
     let tls = tonic::transport::ClientTlsConfig::new()
         .ca_certificate(tonic::transport::Certificate::from_pem(ca.pem()))
         .domain_name("localhost");

@@ -66,7 +66,7 @@ async fn free_port(host: &str) -> u16 {
 /// Start `fastetcd` with `args` plus its listen flags, and return once
 /// its client port accepts connections (callers wait for whatever else
 /// they need: a leader, a health answer).
-pub async fn spawn_retcd(args: &[&std::ffi::OsStr]) -> Spawned {
+pub async fn spawn_koris(args: &[&std::ffi::OsStr]) -> Spawned {
     let logs = tempfile::tempdir().unwrap();
     let log_dir = logs.path().to_path_buf();
     for attempt in 1..=5 {
@@ -76,7 +76,7 @@ pub async fn spawn_retcd(args: &[&std::ffi::OsStr]) -> Spawned {
         let peer_port = free_port(&host).await;
         let log = log_dir.join(format!("fastetcd-{attempt}.log"));
         let out = std::fs::File::create(&log).unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_retcd"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_koris"))
             // Log assertions must observe the binary default, even if the developer exports RUST_LOG.
             .env_remove("RUST_LOG")
             .args(args)

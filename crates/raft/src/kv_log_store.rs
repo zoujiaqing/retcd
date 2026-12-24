@@ -32,7 +32,7 @@ use openraft::StorageError;
 use openraft::StorageIOError;
 use openraft::Vote;
 
-use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+use koris_storage::{KvStore, WriteBatch, WriteOptions};
 
 use crate::types::{NodeId, TypeConfig};
 

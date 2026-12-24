@@ -14,11 +14,11 @@ use openraft::storage::RaftStateMachine;
 use openraft::{Entry, EntryPayload, LeaderId, LogId, Membership, StoredMembership};
 use tempfile::tempdir;
 
-use fastetcd_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::KvStore;
+use koris_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::KvStore;
 
 fn log_id(term: u64, index: u64) -> LogId<NodeId> {
     LogId {

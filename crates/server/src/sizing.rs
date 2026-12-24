@@ -86,7 +86,7 @@ pub const AVG_LOG_ENTRY_BYTES: u64 = 2 * 1024;
 /// (fastetcd#85): the one being written, the spare made ready behind
 /// it, and the one before it, kept until a checkpoint covers it. Sized
 /// at the default `--wal-segment-bytes`.
-pub const WAL_SLACK_BYTES: u64 = 3 * fastetcd_storage::raft_wal::DEFAULT_SEGMENT_BYTES;
+pub const WAL_SLACK_BYTES: u64 = 3 * koris_storage::raft_wal::DEFAULT_SEGMENT_BYTES;
 
 /// The volume must have room for the store to sit below its high-water
 /// mark, or reclaim runs continuously and never gets ahead.

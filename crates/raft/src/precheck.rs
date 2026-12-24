@@ -32,7 +32,7 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
 
-use fastetcd_storage::mvcc::{Compare, LeaseId, Mutation, MvccStore, Refusal, TxnOp};
+use koris_storage::mvcc::{Compare, LeaseId, Mutation, MvccStore, Refusal, TxnOp};
 use openraft::Raft;
 
 use crate::types::{FastetcdLogEntry, TypeConfig};

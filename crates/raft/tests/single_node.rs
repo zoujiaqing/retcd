@@ -10,11 +10,11 @@ use openraft::Raft;
 use openraft::RaftMetrics;
 use tempfile::tempdir;
 
-use fastetcd_raft::log_store::MemLogStore;
-use fastetcd_raft::types::{FastetcdLogEntry, FastetcdLogResponse, NodeId, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_raft::log_store::MemLogStore;
+use koris_raft::types::{FastetcdLogEntry, FastetcdLogResponse, NodeId, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
 
 /// Minimal in-process "network" that errors on any peer message. A
 /// single-node cluster never sends peer messages once it's elected.

@@ -1,12 +1,12 @@
 [package]
-name = "fastetcd-raft"
+name = "koris-raft"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "openraft integration for fastetcd: log storage, state-machine adapter, peer transport."
+description = "openraft integration for Koris: log storage, state-machine adapter, peer transport."
 
 [lib]
 path = "src/lib.rs"
@@ -24,8 +24,8 @@ tracing.workspace = true
 tonic.workspace = true
 prost.workspace = true
 
-fastetcd-storage.workspace = true
-fastetcd-proto.workspace = true
+koris-storage.workspace = true
+koris-proto.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -2,9 +2,9 @@
 //! types. Keeps the gRPC handlers focused on dispatch rather than
 //! marshaling.
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::mvccpb;
-use fastetcd_storage::mvcc::{
+use koris_proto::etcdserverpb as pb;
+use koris_proto::mvccpb;
+use koris_storage::mvcc::{
     Compare, CompareOp, CompareTarget, KvRecord, Mutation, NestedTxn, RangeOp, TxnOp,
 };
 use tonic::Status;

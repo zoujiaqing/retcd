@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use fastetcd_proto::fastetcd_raft as pb;
+use koris_proto::koris_raft as pb;
 use openraft::error::InstallSnapshotError;
 use openraft::error::NetworkError;
 use openraft::error::RPCError;
@@ -24,7 +24,7 @@ use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
 use tonic::{Request, Response, Status};
 
 use crate::types::{NodeId, TypeConfig};
-use fastetcd_storage::mvcc::auth::AuthTables;
+use koris_storage::mvcc::auth::AuthTables;
 
 /// Map of `NodeId -> base URL` used by the network factory to dial
 /// peers. URLs are `http://host:port` (or `https://` with peer TLS)
@@ -534,7 +534,7 @@ impl WriteForwarder {
         target: NodeId,
         id: i64,
         keys: bool,
-    ) -> Result<Option<fastetcd_storage::mvcc::LeaseTtlResult>, TtlForwardError> {
+    ) -> Result<Option<koris_storage::mvcc::LeaseTtlResult>, TtlForwardError> {
         let data = bincode::serialize(&(id, keys)).map_err(|e| TtlForwardError::Failed(e.to_string()))?;
         let mut cli = self.client(target).await.map_err(TtlForwardError::Failed)?;
         let resp = match cli.lease_time_to_live(Request::new(pb::RaftPayload { data })).await {
@@ -545,7 +545,7 @@ impl WriteForwarder {
                 return Err(TtlForwardError::Failed(s.message().to_string()));
             }
         };
-        let result: Result<Option<fastetcd_storage::mvcc::LeaseTtlResult>, String> =
+        let result: Result<Option<koris_storage::mvcc::LeaseTtlResult>, String> =
             bincode::deserialize(&resp.data).map_err(|e| TtlForwardError::Failed(e.to_string()))?;
         result.map_err(TtlForwardError::Failed)
     }
@@ -636,7 +636,7 @@ impl WriteForwarder {
         &self,
         target: NodeId,
         read: &crate::types::ForwardedRead,
-    ) -> Result<(fastetcd_storage::mvcc::RangeResult, Option<i64>), String> {
+    ) -> Result<(koris_storage::mvcc::RangeResult, Option<i64>), String> {
         let data = bincode::serialize(read).map_err(|e| e.to_string())?;
         let cli_result = async {
             let mut cli = self.client(target).await?;
@@ -694,7 +694,7 @@ impl WriteForwarder {
 #[derive(Clone)]
 pub struct RaftPeerService {
     raft: Raft<TypeConfig>,
-    mvcc: fastetcd_storage::mvcc::MvccStore,
+    mvcc: koris_storage::mvcc::MvccStore,
     /// Answers `ConfirmLeader` (#75); without it the RPC is
     /// `Unimplemented`, as from an older member.
     progress: Option<crate::kv_log_store::LogProgress>,
@@ -708,7 +708,7 @@ pub struct RaftPeerService {
 }
 
 impl RaftPeerService {
-    pub fn new(raft: Raft<TypeConfig>, mvcc: fastetcd_storage::mvcc::MvccStore) -> Self {
+    pub fn new(raft: Raft<TypeConfig>, mvcc: koris_storage::mvcc::MvccStore) -> Self {
         Self { raft, mvcc, progress: None, proposer: None, read_index: None, lessor: None }
     }
 
@@ -810,7 +810,7 @@ impl pb::raft_peer_server::RaftPeer for RaftPeerService {
                         let revision = self.mvcc.current_revision().await;
                         Some(Ok(crate::types::FastetcdLogResponse::Refused {
                             revision,
-                            refusal: fastetcd_storage::mvcc::Refusal::LeaseNotFound,
+                            refusal: koris_storage::mvcc::Refusal::LeaseNotFound,
                         }))
                     }
                     crate::lessor::Renewal::Propose => None,
@@ -869,7 +869,7 @@ impl pb::raft_peer_server::RaftPeer for RaftPeerService {
         };
         let (id, keys): (i64, bool) = bincode::deserialize(&request.into_inner().data)
             .map_err(|e| Status::invalid_argument(format!("decode LeaseTimeToLive: {e}")))?;
-        let result: Result<Option<fastetcd_storage::mvcc::LeaseTtlResult>, String> =
+        let result: Result<Option<koris_storage::mvcc::LeaseTtlResult>, String> =
             if crate::precheck::is_leader(&self.raft) {
                 lessor.time_to_live(id, keys).await.map_err(|e| e.to_string())
             } else {
@@ -926,7 +926,7 @@ impl pb::raft_peer_server::RaftPeer for RaftPeerService {
         // read index, so the read is linearizable. If leadership moved
         // on, stringify the error (as forward_write does) and let the
         // original caller retry against the new leader.
-        let result: Result<(fastetcd_storage::mvcc::RangeResult, i64), String> = async {
+        let result: Result<(koris_storage::mvcc::RangeResult, i64), String> = async {
             crate::read_index::read_barrier(&self.raft, self.read_index.as_ref())
                 .await
                 .map_err(|e| e.to_string())?;
@@ -1017,14 +1017,14 @@ impl pb::raft_peer_server::RaftPeer for RaftPeerService {
     }
 }
 
-type ForwardedReadResult = Result<fastetcd_storage::mvcc::RangeResult, String>;
+type ForwardedReadResult = Result<koris_storage::mvcc::RangeResult, String>;
 
 /// Encode a leader's `ForwardRead` reply: the result as releases before
 /// fastetcd#50 sent it, then the revision the read was taken at. The
 /// revision goes *after* so a follower older than #50 still decodes the
 /// reply (bincode 1 ignores trailing bytes) and just doesn't use it.
 pub fn encode_forwarded_read(
-    result: Result<(fastetcd_storage::mvcc::RangeResult, i64), String>,
+    result: Result<(koris_storage::mvcc::RangeResult, i64), String>,
 ) -> bincode::Result<Vec<u8>> {
     let (result, revision): (ForwardedReadResult, i64) = match result {
         Ok((r, rev)) => (Ok(r), rev),
@@ -1047,7 +1047,7 @@ pub fn decode_forwarded_read(
 #[cfg(test)]
 mod forwarded_read_tests {
     use super::*;
-    use fastetcd_storage::mvcc::{KvRecord, RangeResult};
+    use koris_storage::mvcc::{KvRecord, RangeResult};
 
     fn sample() -> RangeResult {
         RangeResult {

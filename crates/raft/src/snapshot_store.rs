@@ -295,7 +295,7 @@ impl SnapshotStore {
 
     /// Bytes the retained snapshots occupy.
     pub fn total_bytes(&self) -> u64 {
-        fastetcd_storage::fs_space::dir_size(&self.dir)
+        koris_storage::fs_space::dir_size(&self.dir)
     }
 
     fn remove_temp_files(&self) {

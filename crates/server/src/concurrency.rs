@@ -33,13 +33,13 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_server::Kv;
-use fastetcd_proto::etcdserverpb::lease_server::Lease;
-use fastetcd_proto::mvccpb;
-use fastetcd_proto::v3electionpb as epb;
-use fastetcd_proto::v3lockpb as lpb;
-use fastetcd_storage::mvcc::{EventBatch, EventKind};
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_server::Kv;
+use koris_proto::etcdserverpb::lease_server::Lease;
+use koris_proto::mvccpb;
+use koris_proto::v3electionpb as epb;
+use koris_proto::v3lockpb as lpb;
+use koris_storage::mvcc::{EventBatch, EventKind};
 use tokio::sync::broadcast::error::RecvError;
 use tonic::{Request, Response, Status};
 

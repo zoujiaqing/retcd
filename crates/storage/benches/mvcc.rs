@@ -8,7 +8,7 @@
 //!
 //! Each benchmark uses unique keys per iteration so the underlying
 //! engine state grows over the measurement window. Numbers come from
-//! `cargo bench -p fastetcd-storage`.
+//! `cargo bench -p koris-storage`.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -16,8 +16,8 @@ use std::sync::Arc;
 use criterion::{criterion_group, criterion_main, Criterion, Throughput};
 use tokio::runtime::Runtime;
 
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
 
 fn rt() -> Runtime {
     tokio::runtime::Builder::new_multi_thread()
@@ -29,7 +29,7 @@ fn rt() -> Runtime {
 fn shared_mvcc(rt: &Runtime) -> (tempfile::TempDir, MvccStore) {
     rt.block_on(async {
         let dir = tempfile::tempdir().unwrap();
-        let engine: Arc<dyn fastetcd_storage::KvStore> =
+        let engine: Arc<dyn koris_storage::KvStore> =
             Arc::new(RedbEngine::open(dir.path().join("mvcc.redb")).unwrap());
         let mvcc = MvccStore::open(engine).await.unwrap();
         (dir, mvcc)

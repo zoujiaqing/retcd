@@ -13,12 +13,12 @@ use openraft::storage::RaftStateMachine;
 use openraft::{Config, Entry, EntryPayload, LogId, Raft, RaftMetrics};
 use tempfile::tempdir;
 
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{FastetcdLogEntry, FastetcdLogResponse, NodeId, TypeConfig};
-use fastetcd_raft::{empty_peers, FastetcdStateMachine, Proposer, WriteForwarder};
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, Snapshot, StorageResult, WriteBatch, WriteOptions};
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{FastetcdLogEntry, FastetcdLogResponse, NodeId, TypeConfig};
+use koris_raft::{empty_peers, FastetcdStateMachine, Proposer, WriteForwarder};
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, Snapshot, StorageResult, WriteBatch, WriteOptions};
 
 const FSYNC: Duration = Duration::from_millis(100);
 

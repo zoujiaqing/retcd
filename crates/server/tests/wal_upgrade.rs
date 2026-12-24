@@ -17,13 +17,13 @@ use openraft::{BasicNode, Config, Raft};
 
 mod native_client;
 use native_client::KvClient;
-use fastetcd_proto::etcdserverpb::{PutRequest, RangeRequest};
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{FastetcdLogEntry, TypeConfig};
-use fastetcd_raft::{empty_peers, FastetcdStateMachine, GrpcNetworkFactory};
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::KvStore;
+use koris_proto::etcdserverpb::{PutRequest, RangeRequest};
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{FastetcdLogEntry, TypeConfig};
+use koris_raft::{empty_peers, FastetcdStateMachine, GrpcNetworkFactory};
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::KvStore;
 
 const KEYS: usize = 50;
 
@@ -73,7 +73,7 @@ async fn legacy_node(dir: &Path) {
 /// The real binary on `dir`, on ports it cannot lose (#63), once it
 /// answers a Range.
 async fn start(dir: &Path) -> (spawned::Spawned, KvClient) {
-    let member = spawned::spawn_retcd(
+    let member = spawned::spawn_koris(
         &[
             std::ffi::OsStr::new("--data-dir"),
             dir.as_os_str(),

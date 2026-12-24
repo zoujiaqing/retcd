@@ -19,7 +19,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_raft::{FastetcdLogEntry, FastetcdLogResponse};
+use koris_raft::{FastetcdLogEntry, FastetcdLogResponse};
 
 use crate::state::ServerState;
 

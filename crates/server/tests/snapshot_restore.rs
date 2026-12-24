@@ -1,10 +1,10 @@
-//! Periodic snapshot, corruption rejection and recovery through the real retcd binary.
+//! Periodic snapshot, corruption rejection and recovery through the real koris binary.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use fastetcd_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb as pb;
 mod native_client;
 use native_client::KvClient;
 
@@ -30,7 +30,7 @@ async fn start(dir: &Path) -> Member {
     let log = dir.with_extension("log");
     for _attempt in 0..3 {
         let (client, peer) = (free_port(), free_port());
-        let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_retcd"))
+        let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_koris"))
             .arg("--data-dir")
             .arg(dir)
             .arg("--backup-dir")
@@ -75,7 +75,7 @@ async fn start(dir: &Path) -> Member {
 }
 
 fn restore(data_dir: &Path, file: &Path) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_retcd"))
+    std::process::Command::new(env!("CARGO_BIN_EXE_koris"))
         .arg("--data-dir")
         .arg(data_dir)
         .arg("restore")
@@ -142,9 +142,9 @@ async fn a_periodic_backup_restores_into_a_new_data_dir() {
         .revision;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     let file = loop {
-        if let Some(path) = fastetcd_server::backup::list(&a.with_extension("snapshots"))
+        if let Some(path) = koris_server::backup::list(&a.with_extension("snapshots"))
             .into_iter()
-            .find(|p| fastetcd_server::backup::verify(p).is_ok_and(|h| h.revision == last_rev))
+            .find(|p| koris_server::backup::verify(p).is_ok_and(|h| h.revision == last_rev))
         {
             break path;
         }
@@ -157,7 +157,7 @@ async fn a_periodic_backup_restores_into_a_new_data_dir() {
     m.child.kill().await.unwrap();
     let size = std::fs::metadata(&file).unwrap().len();
 
-    let header = fastetcd_server::backup::verify(&file).expect("a checksummed backup file");
+    let header = koris_server::backup::verify(&file).expect("a checksummed backup file");
     assert_eq!(
         header.revision, last_rev,
         "the snapshot holds the last write"
@@ -261,7 +261,7 @@ fn a_damaged_snapshot_or_an_old_format_one_is_refused_clearly() {
     assert!(!out.status.success());
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("fastetcd#61") && err.contains("fastetcd-migrate"),
+        err.contains("fastetcd#61") && err.contains("koris-migrate"),
         "{err}"
     );
     assert!(!tmp.path().join("d1").join("fastetcd.redb").exists());

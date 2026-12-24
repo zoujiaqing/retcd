@@ -18,10 +18,10 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::StreamExt;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::kv_client::KvClient;
-use fastetcd_proto::etcdserverpb::watch_client::WatchClient;
-use fastetcd_server::watch::{lag_cancel_count, resync_count};
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::kv_client::KvClient;
+use koris_proto::etcdserverpb::watch_client::WatchClient;
+use koris_server::watch::{lag_cancel_count, resync_count};
 
 /// Enough large puts to overflow the h2 flow-control windows, the
 /// outbound channel and then the 1024-batch broadcast behind them.

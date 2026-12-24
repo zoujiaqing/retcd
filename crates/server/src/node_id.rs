@@ -32,7 +32,7 @@
 
 use std::path::Path;
 
-use fastetcd_raft::NodeId;
+use koris_raft::NodeId;
 
 /// The file in the data directory that records this member's id (hex).
 pub const FILE: &str = "member_id";

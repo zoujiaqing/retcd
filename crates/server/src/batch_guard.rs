@@ -23,8 +23,8 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_raft::network::ConfirmError;
-use fastetcd_raft::types::NodeId;
+use koris_raft::network::ConfirmError;
+use koris_raft::types::NodeId;
 use tonic::Status;
 
 use crate::state::ServerState;

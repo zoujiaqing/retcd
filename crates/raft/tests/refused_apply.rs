@@ -13,10 +13,10 @@ use openraft::storage::RaftStateMachine;
 use openraft::{Entry, EntryPayload, LogId};
 use tempfile::tempdir;
 
-use fastetcd_raft::types::{FastetcdLogEntry, FastetcdLogResponse, TypeConfig};
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_storage::mvcc::{Mutation, MvccStore, RangeOp, Refusal, TxnOp};
-use fastetcd_storage::redb_engine::RedbEngine;
+use koris_raft::types::{FastetcdLogEntry, FastetcdLogResponse, TypeConfig};
+use koris_raft::FastetcdStateMachine;
+use koris_storage::mvcc::{Mutation, MvccStore, RangeOp, Refusal, TxnOp};
+use koris_storage::redb_engine::RedbEngine;
 
 fn put_mutation(key: &str, ignore_value: bool, ignore_lease: bool) -> Mutation {
     Mutation::Put {

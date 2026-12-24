@@ -10,15 +10,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use openraft::storage::RaftLogStorage;
 use openraft::{BasicNode, EntryPayload, LogId, Membership, StoredMembership};
 
-use fastetcd_raft::wal_log_store::{wal_dir, WalLogOptions, WalLogStore};
-use fastetcd_raft::TypeConfig;
-use fastetcd_raft::types::NodeId;
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_storage::fs_space::FsSpace;
-use fastetcd_storage::mvcc::store::FORMAT_VERSION;
-use fastetcd_storage::mvcc::MvccStore;
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::KvStore;
+use koris_raft::wal_log_store::{wal_dir, WalLogOptions, WalLogStore};
+use koris_raft::TypeConfig;
+use koris_raft::types::NodeId;
+use koris_raft::FastetcdStateMachine;
+use koris_storage::fs_space::FsSpace;
+use koris_storage::mvcc::store::FORMAT_VERSION;
+use koris_storage::mvcc::MvccStore;
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::KvStore;
 
 /// The single file that holds a fastetcd data directory.
 pub const DATA_FILE: &str = "fastetcd.redb";
@@ -195,7 +195,7 @@ pub async fn backup_before_version(
     let keep = retain.saturating_sub(1);
     let src = data_file(data_dir);
     let size = std::fs::metadata(&src)?.len().saturating_add(wal_bytes);
-    if let Some(space) = fastetcd_storage::fs_space::probe(backup_dir) {
+    if let Some(space) = koris_storage::fs_space::probe(backup_dir) {
         let freed: u64 = prune_plan(backup_dir, keep).iter().map(|(_, bytes)| bytes).sum();
         if !backup_fits(space, freed, size, high_water_percent) {
             tracing::warn!(
@@ -210,7 +210,7 @@ pub async fn backup_before_version(
                  take its filesystem past the space high-water mark, and this volume is \
                  the one the store must keep running on (fastetcd#163). Point \
                  --upgrade-backup-dir at another volume, or take one with \
-                 `fastetcd backup --out <path>` while the node is stopped."
+                 `koris backup --out <path>` while the node is stopped."
             );
             return Ok(None);
         }
@@ -252,7 +252,7 @@ pub async fn backup_before_version(
         wal = %wal_copy.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| "none".into()),
         bytes,
         "took a safety backup of the data directory before starting a new fastetcd \
-         version. Restore with `fastetcd restore <path>` if the upgrade misbehaves."
+         version. Restore with `koris restore <path>` if the upgrade misbehaves."
     );
     Ok(Some(dst))
 }
@@ -372,7 +372,7 @@ fn sanitize(v: &str) -> String {
 
 // ---------------- CLI subcommands ----------------
 
-/// `fastetcd backup --out <path>`: consistent single-file copy. Opens
+/// `koris backup --out <path>`: consistent single-file copy. Opens
 /// the data file exclusively first, so it refuses while the server holds
 /// it (a raw copy of a live db would be inconsistent — use
 /// `fastetcd-ctl snapshot-save` for a hot backup).
@@ -467,14 +467,14 @@ pub async fn cmd_defrag(data_dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `fastetcd restore <backup> [--force]`.
+/// `koris restore <backup> [--force]`.
 pub async fn cmd_restore(data_dir: &Path, backup: &Path, force: bool) -> anyhow::Result<()> {
     if !backup.exists() {
         anyhow::bail!("backup file {} does not exist", backup.display());
     }
     // A backup file — periodic from `--backup-dir` (fastetcd#37), or a
     // live one from `Maintenance.Snapshot` (#61) — or a raw copy of the
-    // data file from `fastetcd backup`.
+    // data file from `koris backup`.
     let periodic = crate::backup::is_backup_file(backup);
     let backup_rev = if periodic {
         crate::backup::verify(backup)
@@ -487,7 +487,7 @@ pub async fn cmd_restore(data_dir: &Path, backup: &Path, force: bool) -> anyhow:
                  `fastetcd-ctl snapshot-save` / `etcdctl snapshot save` file from fastetcd \
                  1.14.1 or earlier holds a raft snapshot, which cannot be restored: take a \
                  new one with a later fastetcd (fastetcd#61). An upstream etcd snapshot \
-                 (BoltDB) is imported with `fastetcd-migrate` instead.",
+                 (BoltDB) is imported with `koris-migrate` instead.",
                 backup.display()
             )
         })?
@@ -830,8 +830,8 @@ impl openraft::network::RaftNetwork<TypeConfig> for OfflinePeers {
 fn open_or_hint(src: &Path) -> anyhow::Result<RedbEngine> {
     RedbEngine::open(src).map_err(|e| {
         anyhow::anyhow!(
-            "cannot open {} exclusively ({e}); is the fastetcd server still running? \
-             Stop it first, or use `fastetcd-ctl snapshot-save` for a live backup.",
+            "cannot open {} exclusively ({e}); is the Koris server still running? \
+             Stop it first, or configure periodic backups with `--backup-dir`.",
             src.display()
         )
     })

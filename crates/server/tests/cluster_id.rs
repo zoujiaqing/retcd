@@ -4,9 +4,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use fastetcd_server::cluster_id::{id_from_token, resolve, Source};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::{KvStore, WriteBatch, WriteOptions};
+use koris_server::cluster_id::{id_from_token, resolve, Source};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::{KvStore, WriteBatch, WriteOptions};
 
 /// Open the store as startup does, reporting whether the file was new.
 fn open(path: &Path) -> (Arc<dyn KvStore>, bool) {

@@ -1,7 +1,7 @@
 .git
 target
 **/target
-default.retcd
+default.koris
 *.redb
 *.wal
 *.key
@@ -9,3 +9,5 @@ default.retcd
 .env*
 secrets
 credentials
+
+default.retcd

@@ -34,10 +34,10 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_proto::etcdserverpb::watch_server::Watch;
-use fastetcd_proto::mvccpb;
-use fastetcd_storage::mvcc::{EventBatch, EventKind, MvccEvent};
+use koris_proto::etcdserverpb as pb;
+use koris_proto::etcdserverpb::watch_server::Watch;
+use koris_proto::mvccpb;
+use koris_storage::mvcc::{EventBatch, EventKind, MvccEvent};
 use tokio::sync::{mpsc, Mutex};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::{Stream, StreamExt};
@@ -325,7 +325,7 @@ async fn replay_history(
         .await
     {
         Ok(events) => events,
-        Err(fastetcd_storage::mvcc::MvccError::Compacted { compact_rev, .. }) => {
+        Err(koris_storage::mvcc::MvccError::Compacted { compact_rev, .. }) => {
             return Ok(Replay::Compacted { compact_rev });
         }
         Err(e) => return Ok(Replay::Failed(e.to_string())),

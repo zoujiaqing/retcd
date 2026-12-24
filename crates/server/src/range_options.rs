@@ -17,8 +17,8 @@
 
 use std::cmp::Ordering;
 
-use fastetcd_proto::etcdserverpb as pb;
-use fastetcd_storage::mvcc::{KvRecord, RangeResult};
+use koris_proto::etcdserverpb as pb;
+use koris_storage::mvcc::{KvRecord, RangeResult};
 
 use pb::range_request::{SortOrder, SortTarget};
 

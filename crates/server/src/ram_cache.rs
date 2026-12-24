@@ -4,7 +4,7 @@
 //! the memory this process may use: the cgroup limit when there is one
 //! (a container), else the machine's total memory.
 
-use fastetcd_storage::mvcc::cache::{CacheConfig, DEFAULT_VALUE_CACHE_BYTES};
+use koris_storage::mvcc::cache::{CacheConfig, DEFAULT_VALUE_CACHE_BYTES};
 
 /// Share of usable memory the default value cache may take, in percent.
 pub const DEFAULT_MEMORY_PERCENT: u64 = 5;

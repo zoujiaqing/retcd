@@ -16,11 +16,11 @@ use openraft::{Entry, EntryPayload, LeaderId, LogId};
 use tempfile::tempdir;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
-use fastetcd_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
-use fastetcd_raft::{FastetcdStateMachine, SnapshotFile};
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::KvStore;
+use koris_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
+use koris_raft::{FastetcdStateMachine, SnapshotFile};
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::KvStore;
 
 /// Small, so a snapshot takes many chunks and the seek/offset logic is
 /// exercised; openraft's default is 3 MiB.

@@ -11,16 +11,16 @@ use openraft::testing::{StoreBuilder, Suite};
 use openraft::{Config, Raft, RaftLogReader, StorageError};
 use tempfile::TempDir;
 
-use fastetcd_raft::kv_log_store::KvLogStore;
-use fastetcd_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
-use fastetcd_raft::wal_log_store::{
+use koris_raft::kv_log_store::KvLogStore;
+use koris_raft::types::{FastetcdLogEntry, NodeId, TypeConfig};
+use koris_raft::wal_log_store::{
     spawn_checkpointer, wal_dir, CheckpointConfig, WalLogOptions, WalLogStore,
 };
-use fastetcd_raft::FastetcdStateMachine;
-use fastetcd_storage::mvcc::{Mutation, MvccStore};
-use fastetcd_storage::redb_engine::RedbEngine;
-use fastetcd_storage::write_behind::WriteBehind;
-use fastetcd_storage::KvStore;
+use koris_raft::FastetcdStateMachine;
+use koris_storage::mvcc::{Mutation, MvccStore};
+use koris_storage::redb_engine::RedbEngine;
+use koris_storage::write_behind::WriteBehind;
+use koris_storage::KvStore;
 
 fn small() -> WalLogOptions {
     // Tiny segments and cache: rolls, segment drops and disk reads all
@@ -118,7 +118,7 @@ async fn a_zero_segment_size_still_counts_wal_bytes() {
     let opts = WalLogOptions { segment_bytes: 0, cache_bytes: 512, ..Default::default() };
     let (_e, mut log, _sm) = open_dir_with(dir.path(), opts).await;
     S::feed_10_logs_vote_self(&mut log).await.unwrap();
-    let min = fastetcd_storage::raft_wal::MIN_SEGMENT_BYTES;
+    let min = koris_storage::raft_wal::MIN_SEGMENT_BYTES;
     let bytes = log.bytes_on_disk();
     assert!(bytes >= min && bytes % min == 0, "WAL counted as {bytes} bytes");
 }
@@ -371,7 +371,7 @@ async fn a_kept_log_is_read_whole_after_purges() {
     assert!(purged.is_some_and(|p| p.index > 0), "the log was purged: {purged:?}");
 
     // Read while the node runs: every entry from the first.
-    let history = fastetcd_raft::wal_log_store::read_history(dir.path()).unwrap();
+    let history = koris_raft::wal_log_store::read_history(dir.path()).unwrap();
     assert!(history[0].log_id.index <= 1, "starts at {}", history[0].log_id.index);
     let puts = history
         .iter()
@@ -403,7 +403,7 @@ async fn a_kept_log_is_read_whole_after_purges() {
         // a file it listed fails too, with another error: read again).
         let deadline = tokio::time::Instant::now() + Duration::from_secs(90);
         loop {
-            match fastetcd_raft::wal_log_store::read_history(other.path()) {
+            match koris_raft::wal_log_store::read_history(other.path()) {
                 Err(e) if e.to_string().contains("not at the beginning") => break,
                 r => assert!(
                     tokio::time::Instant::now() < deadline,
@@ -427,24 +427,24 @@ struct SlowCheckpoint(Arc<dyn KvStore>, Duration);
 
 #[async_trait::async_trait]
 impl KvStore for SlowCheckpoint {
-    async fn snapshot(&self) -> fastetcd_storage::StorageResult<Arc<dyn fastetcd_storage::Snapshot>> {
+    async fn snapshot(&self) -> koris_storage::StorageResult<Arc<dyn koris_storage::Snapshot>> {
         self.0.snapshot().await
     }
     async fn commit(
         &self,
-        batch: fastetcd_storage::WriteBatch,
-        opts: fastetcd_storage::WriteOptions,
-    ) -> fastetcd_storage::StorageResult<()> {
+        batch: koris_storage::WriteBatch,
+        opts: koris_storage::WriteOptions,
+    ) -> koris_storage::StorageResult<()> {
         if opts.sync {
             tokio::time::sleep(self.1).await;
         }
         self.0.commit(batch, opts).await
     }
-    async fn sync(&self) -> fastetcd_storage::StorageResult<()> {
+    async fn sync(&self) -> koris_storage::StorageResult<()> {
         tokio::time::sleep(self.1).await;
         self.0.sync().await
     }
-    async fn size_on_disk(&self) -> fastetcd_storage::StorageResult<u64> {
+    async fn size_on_disk(&self) -> koris_storage::StorageResult<u64> {
         self.0.size_on_disk().await
     }
     fn engine_name(&self) -> &'static str {
@@ -496,10 +496,10 @@ async fn proposals_per_fsync(clients: usize, each: usize) -> f64 {
     let (clients_n, each_n) = (clients, each);
     let dir = tempfile::tempdir().unwrap();
     let (raft, log, _sm) = slow_node(dir.path(), Duration::from_millis(200), Duration::ZERO).await;
-    let proposer = fastetcd_raft::Proposer::spawn(
+    let proposer = koris_raft::Proposer::spawn(
         raft.clone(),
         log.progress(),
-        fastetcd_raft::WriteForwarder::new(fastetcd_raft::empty_peers()),
+        koris_raft::WriteForwarder::new(koris_raft::empty_peers()),
     );
     let stats = log.stats();
     let (f0, p0, e0) = (
@@ -578,7 +578,7 @@ fn big_put(i: usize, bytes: usize) -> FastetcdLogEntry {
 /// not one it refuses; an entry larger than the bound goes alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn replication_reads_are_bounded_by_bytes() {
-    use fastetcd_raft::wal_log_store::REPLICATION_BYTES;
+    use koris_raft::wal_log_store::REPLICATION_BYTES;
     use openraft::RaftLogReader;
     let dir = tempfile::tempdir().unwrap();
     let (raft, log, _sm) = slow_node(dir.path(), Duration::ZERO, Duration::ZERO).await;
@@ -640,7 +640,7 @@ async fn slow_checkpoints_leave_the_disk_to_the_wal() {
     // slow, so few are applied).
     assert!(n >= 1, "{n} checkpoints");
     assert!(n <= most, "{n} checkpoints in {ran:?}, at most {most} when paced");
-    assert!(pace >= CHECKPOINT * fastetcd_raft::wal_log_store::CHECKPOINT_PACE);
+    assert!(pace >= CHECKPOINT * koris_raft::wal_log_store::CHECKPOINT_PACE);
     // Paced, not skipped: the last write still becomes durable.
     let applied = *sm.applied_index().borrow();
     // The next checkpoint waits 4x the last one's duration, and on a
@@ -676,10 +676,10 @@ async fn snapshots_and_purges_are_counted_in_proposals() {
         .unwrap(),
     );
     let (raft, log, sm) = slow_node_with(dir.path(), Duration::from_millis(50), Duration::ZERO, cfg).await;
-    let proposer = fastetcd_raft::Proposer::spawn(
+    let proposer = koris_raft::Proposer::spawn(
         raft.clone(),
         log.progress(),
-        fastetcd_raft::WriteForwarder::new(fastetcd_raft::empty_peers()),
+        koris_raft::WriteForwarder::new(koris_raft::empty_peers()),
     );
     let write = |from: usize, n: usize| {
         let p = proposer.clone();
@@ -710,7 +710,7 @@ async fn snapshots_and_purges_are_counted_in_proposals() {
     assert!(entries < 200, "300 writes took {entries} log entries: not batched enough to tell");
 
     // The policy: a snapshot (by proposals), then a purge to ~100 kept.
-    fastetcd_raft::snapshot_policy::spawn(raft.clone(), sm.proposal_log(), 200, 100, None, None);
+    koris_raft::snapshot_policy::spawn(raft.clone(), sm.proposal_log(), 200, 100, None, None);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     loop {
         let m = metrics(&raft);
@@ -775,13 +775,13 @@ async fn the_wal_is_bounded_in_bytes() {
     let point = log.purge_point_keeping(last, 8 << 20).expect("the log holds more than 8 MiB");
     assert!(last - point <= 10, "kept {} entries of 1 MiB", last - point);
 
-    fastetcd_raft::snapshot_policy::spawn(
+    koris_raft::snapshot_policy::spawn(
         raft.clone(),
         Default::default(),
         1_000_000,
         1_000_000,
         None,
-        Some(fastetcd_raft::snapshot_policy::WalBound {
+        Some(koris_raft::snapshot_policy::WalBound {
             store: log.clone(),
             max_bytes: 32 << 20,
             keep_bytes: 8 << 20,
@@ -837,7 +837,7 @@ async fn a_stuck_fsync_or_checkpoint_says_which_it_is() {
     assert!(stats.fsync_inflight().is_none());
 
     // The data file's checkpoint, whose durable commit takes 2.5 s.
-    fastetcd_raft::wal_log_store::spawn_checkpointer(log.clone(), sm.applied_index(), Default::default());
+    koris_raft::wal_log_store::spawn_checkpointer(log.clone(), sm.applied_index(), Default::default());
     raft.client_write(put(2)).await.unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     while stats.checkpoint_inflight().is_none_or(|d| d < Duration::from_secs(1)) {
