@@ -32,7 +32,7 @@ For remote clients, provision users and permissions locally, enable authenticati
 
 ## Ecosystem
 
-Koris is designed for Rust services such as PrivChat gateways and for Kotlin/Native applications. Neton connects through its optional `neton-koris` module using `msgtrans-kotlin`. The adapter exposes service addresses and validated configuration updates through Neton's existing interfaces.
+Koris is designed for Rust services such as PrivChat gateways and for Kotlin/Native applications. The standalone `koris-kotlin` SDK uses `msgtrans-kotlin`. Applications can map its addresses and configuration releases to Neton’s existing interfaces.
 
 The server owns the [wire contract](SPEC.md). Native integration tests exercise certificate rejection, authenticated access, restart recovery, and leader loss in a three-node cluster. Run the Rust suite with `cargo test --locked --workspace --no-fail-fast`.
 

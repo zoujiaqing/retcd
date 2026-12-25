@@ -12,7 +12,7 @@ bizType 1 表示 v1。关联与分帧由 msgtrans 负责。UTF-8 JSON 请求含 
 
 ## Neton
 
-可选 neton-koris 通过 msgtrans-kotlin 连接，不把协议依赖放进 core。按环境隔离键前缀，实例使用租约键。配置在同一事务中创建不可变版本并切换 current。复用 ExternalConfigSource、ConfigRef 和 ServiceAddressSource。控制面故障须与权威空集合区分，坏配置保留最后有效版本。业务不依赖 koris revision 或传输类型。
+独立 koris-kotlin 通过 msgtrans-kotlin 连接，不把协议依赖放进 core。按环境隔离键前缀，实例使用租约键。配置在同一事务中创建不可变版本并切换 current。Neton 应用侧复用 ExternalConfigSource、ConfigRef 和 ServiceAddressSource。控制面故障须与权威空集合区分，坏配置保留最后有效版本。业务不依赖 koris revision 或传输类型。
 
 ## v1 字段与上限
 
@@ -53,7 +53,7 @@ koris 启动先开放独立的监控端口，/readyz 保持未就绪。msgtrans 
 
 ## 名称与兼容边界
 
-Koris 由 koris-server、koris-raft、koris-storage、koris-proto 和 koris-migrate 组成。Rust 端维护本协议和行为，Neton 的 neton-koris 在 CI 中固定完整服务端提交。包名调整不改变 bizType 1、持久化格式及已有节点的 peer RPC 名称。新旧客户端互通通过真实请求与重启验收。
+Koris 由 koris-server、koris-raft、koris-storage、koris-proto 和 koris-migrate 组成。Rust 端维护本协议和行为，独立 koris-kotlin 在 CI 中固定完整服务端提交。包名调整不改变 bizType 1、持久化格式及已有节点的 peer RPC 名称。新旧客户端互通通过真实请求与重启验收。
 
 ## K-01～04 · v1 增量契约
 
