@@ -72,3 +72,7 @@ etcd-client = "0.18"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # Test certificates for the peer TLS tests (#23), generated per run.
 rcgen = "0.13"
+
+[[bin]]
+name = "korisctl"
+path = "src/korisctl.rs"

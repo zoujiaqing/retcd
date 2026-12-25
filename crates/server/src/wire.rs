@@ -1,4 +1,4 @@
-//! koris v1. The router is an in-process dispatcher. No HTTP socket is opened.
+//! koris v1. The router is an in-process dispatcher. Only a separate, opt-in inspection listener exposes HTTP.
 use axum::{body::Body, http::Request, Router};
 use http_body_util::BodyExt;
 use msgtrans::{
@@ -18,13 +18,23 @@ struct Command {
     body: Value,
     token: Option<String>,
 }
-struct Handler(std::sync::Weak<Router>, Option<crate::auth::AuthState>);
+mod inspection;
+mod push;
+mod sessions;
+
+#[derive(Clone)]
+struct Handler(
+    std::sync::Weak<Router>,
+    Option<crate::auth::AuthState>,
+    Arc<sessions::Hub>,
+);
+
 fn error(code: i32, message: &str) -> Value {
     json!({"error":{"code":code,"message":message}})
 }
 
 impl Handler {
-    async fn dispatch(&self, packet: Packet) -> Value {
+    async fn dispatch(&self, sid: SessionId, packet: Packet) -> Value {
         if packet.biz_type() != 1 {
             return error(12, "unsupported version");
         }
@@ -42,8 +52,38 @@ impl Handler {
                 return error(7, "remote access requires authentication");
             }
         }
-        let stream = matches!(op.as_str(), "watch" | "lease.keepalive");
         match op.as_str() {
+            "session.grant" | "session.resume" => self.attach(sid, &op, body, token).await,
+            "lease.revoke" => self.revoke_bound(sid, body, token).await,
+            "watch.subscribe" => self.subscribe(sid, body, token).await,
+            "watch.cancel" => self.cancel_watch(sid, &body),
+            _ => self.call(&op, body, token).await,
+        }
+    }
+
+    async fn route(
+        &self,
+        op: &str,
+        body: Value,
+        token: Option<String>,
+    ) -> Result<axum::response::Response, Value> {
+        let mut req = Request::post(format!("/v3/{}", op.replace('.', "/")));
+        if let Some(token) = token {
+            req = req.header("authorization", token)
+        }
+        let req = req
+            .body(Body::from(body.to_string()))
+            .map_err(|_| error(3, "invalid metadata"))?;
+        let router = self.0.upgrade().ok_or_else(|| error(14, "draining"))?;
+        Ok(router.as_ref().clone().oneshot(req).await.unwrap())
+    }
+
+    async fn call(&self, op: &str, body: Value, token: Option<String>) -> Value {
+        if self.1.as_ref().is_some_and(|auth| !auth.is_enabled()) {
+            return error(7, "authentication required");
+        }
+        let stream = matches!(op, "watch" | "lease.keepalive");
+        match op {
             "kv.range"
             | "kv.put"
             | "kv.deleterange"
@@ -94,17 +134,10 @@ impl Handler {
         {
             return error(3, "expected create_request");
         }
-        let mut req = Request::post(format!("/v3/{}", op.replace('.', "/")));
-        if let Some(token) = token {
-            req = req.header("authorization", token)
-        }
-        let Ok(req) = req.body(Body::from(body.to_string())) else {
-            return error(3, "invalid metadata");
+        let response = match self.route(op, body, token).await {
+            Ok(r) => r,
+            Err(e) => return e,
         };
-        let Some(router) = self.0.upgrade() else {
-            return error(14, "draining");
-        };
-        let response = router.as_ref().clone().oneshot(req).await.unwrap();
         let success = response.status().is_success();
         let mut body = response.into_body();
         let mut bytes = Vec::new();
@@ -141,8 +174,11 @@ impl Handler {
 #[async_trait::async_trait]
 impl SessionHandler for Handler {
     async fn on_message(&self, _: SessionId, _: Packet, _: SessionSender) {}
-    async fn on_request(&self, _: SessionId, packet: Packet, r: Responder) {
-        let result = tokio::time::timeout(Duration::from_secs(4), self.dispatch(packet))
+    async fn on_disconnected(&self, sid: SessionId, _: msgtrans::CloseReason) {
+        self.detach(sid).await;
+    }
+    async fn on_request(&self, sid: SessionId, packet: Packet, r: Responder) {
+        let result = tokio::time::timeout(Duration::from_secs(4), self.dispatch(sid, packet))
             .await
             .unwrap_or_else(|_| error(4, "deadline exceeded"));
         let bytes = result.to_string().into_bytes();
@@ -159,7 +195,12 @@ pub async fn server(
     gw: crate::gateway::Gateway,
     tls: Option<(String, String)>,
     auth: crate::auth::AuthState,
-) -> anyhow::Result<(TransportServer, Arc<Router>)> {
+    admin: Option<SocketAddr>,
+) -> anyhow::Result<(
+    Arc<TransportServer>,
+    Arc<Router>,
+    Option<tokio::task::JoinHandle<()>>,
+)> {
     // Only the owner keeps the dispatcher alive. Transport tasks must never
     // pin the database beyond shutdown.
     let router = Arc::new(crate::gateway::router(gw));
@@ -169,14 +210,22 @@ pub async fn server(
     if let Some((cert, key)) = tls {
         config = config.cert_pem(cert).key_pem(key);
     }
+    let handler = Handler(
+        Arc::downgrade(&router),
+        remote.then_some(auth.clone()),
+        Arc::default(),
+    );
     let server = TransportServerBuilder::new()
         .limits(msgtrans::ServerLimits::new().buffer_bytes(2 * LIMIT))
         .max_connections(128)
         .protocol(config)
-        .build(Arc::new(Handler(
-            Arc::downgrade(&router),
-            remote.then_some(auth),
-        )))
+        .build(Arc::new(handler.clone()))
         .await?;
-    Ok((server, router))
+    let server = Arc::new(server);
+    handler.2.server.set(Arc::downgrade(&server)).unwrap();
+    let task = match admin {
+        Some(addr) => Some(handler.inspect(addr, auth).await?),
+        None => None,
+    };
+    Ok((server, router, task))
 }

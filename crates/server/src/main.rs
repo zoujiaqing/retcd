@@ -195,6 +195,10 @@ struct Args {
     )]
     listen_metrics_url: String,
 
+    /// Optional read-only HTTP/JSON inspection listener (loopback, requires auth).
+    #[arg(long)]
+    admin_addr: Option<std::net::SocketAddr>,
+
     // ---- etcd-compat no-op flags --------------------------------
     //
     // These are flags etcd's e2e / robustness suite passes when
@@ -843,6 +847,7 @@ async fn main() -> anyhow::Result<()> {
         args.data_dir = "default.retcd".into();
         eprintln!("Koris: using existing default.retcd; pass --data-dir explicitly to select another store");
     }
+    anyhow::ensure!(args.admin_addr.is_none_or(|a| a.ip().is_loopback()), "admin requires loopback");
     let addr: std::net::SocketAddr = args.listen_client_urls.parse()?;
     let client_tls = match (&args.cert_file, &args.key_file) {
         (Some(cert), Some(key)) => Some((std::fs::read_to_string(cert)?, std::fs::read_to_string(key)?)),
@@ -1602,7 +1607,7 @@ async fn main() -> anyhow::Result<()> {
         traffic,
     };
     let encrypted = client_tls.is_some();
-    let (server, owner) = koris_server::wire::server(client_listen, gateway, client_tls, auth_state).await?;
+    let (server, owner, admin) = koris_server::wire::server(client_listen, gateway, client_tls, auth_state, args.admin_addr).await?;
     let client_handle = {
         let listener = server.clone();
         let mut task = tokio::spawn(async move { listener.serve().await.map_err(anyhow::Error::from) });
@@ -1666,6 +1671,10 @@ async fn main() -> anyhow::Result<()> {
     };
 
     {
+        if let Some(task) = admin {
+            task.abort();
+            let _ = task.await;
+        }
         let report = server.shutdown().await;
         if !report.clean {
             tracing::warn!("koris session drain incomplete");

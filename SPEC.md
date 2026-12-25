@@ -8,7 +8,7 @@ bizType 1 表示 v1。关联与分帧由 msgtrans 负责。UTF-8 JSON 请求含 
 
 - kv.range、kv.put、kv.deleterange、kv.txn、kv.compaction 共享 MVCC 修订号。默认线性读，事务比较失败返回 succeeded=false。
 - lease.grant、lease.keepalive、lease.timetolive、lease.revoke、lease.leases 使用真实租约 ID。断连不撤销，心跳不续租，过期由集群裁定。
-- watch 从 start_revision（含）等待一个完整变更批次，空闲超时可用同一游标继续。快照 R 后请求 R+1，仅处理完整批次后推进。压缩或溢出要求重新读取快照，禁止跳过事件。等待与续约使用独立连接。
+- watch 从 start_revision（含）等待一个完整变更批次，空闲超时可用同一游标继续。快照 R 后请求 R+1，仅处理完整批次后推进。压缩或溢出要求重新读取快照，禁止跳过事件。旧式阻塞等待需另开连接。
 
 ## Neton
 
@@ -39,7 +39,7 @@ bizType 1 表示 v1。关联与分帧由 msgtrans 负责。UTF-8 JSON 请求含 
 
     {"op":"watch","body":{"create_request":{"key":"YQ==","start_revision":"13"}}}
 
-一次请求只接收一个 create_request。禁止 fragment 和 progress_notify。跳过 created 确认，返回首个事件批次或 canceled。压缩后读取权威快照，重新以快照版本加一订阅。Neton 的 changes 仅发送刷新提示，每轮重读 current 所在快照，并从 R+1 等待。提示允许合并，不能当作可靠事件消费。读取配置与续约不共用 Watch 连接。
+一次请求只接收一个 create_request。禁止 fragment 和 progress_notify。跳过 created 确认，返回首个事件批次或 canceled。压缩后读取权威快照，重新以快照版本加一订阅。Neton 的 changes 仅发送刷新提示，每轮重读 current 所在快照，并从 R+1 等待。提示允许合并，不能当作可靠事件消费。新客户端使用下文 K-02 的主动订阅。
 
 配置键为 /neton/{namespace}/config/{service}/current 和 releases/{id}（同级）。一次 txn 校验 current 值和新 ID 不存在，同时写入完整 JSON 文件组和新指针。首次发布比较 current 的 version=0。回滚生成新 ID。服务键为 /neton/{namespace}/services/{service}/{instance}，值为 IP 字面量，服务端口由调用端统一配置。前缀只做命名隔离，权限隔离要求单独配置 RBAC。注册附带租约，withRegistration 每约 TTL/3 续期，续期失败取消工作，退出尝试撤销。网络故障时最终以租约过期为准。
 
@@ -54,3 +54,18 @@ koris 启动先开放独立的监控端口，/readyz 保持未就绪。msgtrans 
 ## 名称与兼容边界
 
 Koris 由 koris-server、koris-raft、koris-storage、koris-proto 和 koris-migrate 组成。Rust 端维护本协议和行为，Neton 的 neton-koris 在 CI 中固定完整服务端提交。包名调整不改变 bizType 1、持久化格式及已有节点的 peer RPC 名称。新旧客户端互通通过真实请求与重启验收。
+
+## K-01～04 · v1 增量契约
+
+- K-01 每连接最多一个可选会话租约。session.grant(grace_seconds=3..120) 返回 ID、TTL 和仅交给持有人的 resume 随机凭据。服务端每 TTL/3 使用 msgtrans 反向请求（bizType 3，收到 ping 回复 pong），成功后走原租约续期路径。断线停止探测，尽力最后续期一次，以集群 TTL 到期为准。session.resume(ID,resume) 只允许原接入进程、相同鉴权令牌和未过期的离线记录，成功轮换凭据。进程重启、失去凭据、无法续期均需按注册状态重新建立。普通 lease.grant 不变。
+- K-02 watch.subscribe(id,key,start_revision,coalesce_ms) 订阅单个 Base64 键。id 为连接内唯一正整数，起点为正整数，最多 16 项。bizType 2 单向消息附带 id。窗口 0 逐批传递原始结果，1..1000 ms 合并为刷新提示，提示不代表完整历史。压缩、取消、溢出需按快照重同步。watch.cancel(id) 和断线释放资源。
+- K-03 在一个连接上复用请求、推送和探测。订阅任务独立于请求处理，发送限时，慢消费者不能无限积压。配置读取采用快照 R 后从 R+1 订阅。旧 watch 保留一次等待语义。
+- K-04 korisctl 复用 msgtrans 请求和现有 ACL。管理端口默认关闭，仅支持显式回环地址和已启用的鉴权，传入 root 的 Bearer 令牌，限定为只读诊断操作，不公开内部路由。
+
+### 连接与恢复
+
+客户端先建立接收通道再发送订阅，防止历史回放早于应答。以连接和 id 匹配推送，连接销毁时终止未完成的订阅。示例请求为 `{"op":"watch.subscribe","body":{"id":1,"key":"YQ==","start_revision":12,"coalesce_ms":25}}`。合并提示示例为 `{"id":1,"result":{"refresh":true,"batches":3}}`。完整批次使用 result.events。推送前重新检查键权限，超出 1 MiB 返回错误 8，发送超时 2 秒关闭连接。取消不撤回在途消息，客户端应使用新 id。
+
+会话探测间隔为 TTL 的三分之一。认领凭据不得进入日志，离线表最多 1024 项。重复绑定返回 6，凭据失效返回 9。认领只恢复续期，订阅须重新建立。显式 revoke 可提前结束租约。控制面不可用时最后一次续期可能失败，宽限期不保证足额。绑定仅管理续期，普通租约 ACL 仍然适用，不能用作业务写入的排他锁。
+
+korisctl 使用 status、members、leases、ttl ID、get KEY 和 login USER。远程连接必须配置 --pin。独立 --admin-addr 只开放 GET /v1/status、/v1/members、/v1/leases，禁止透传任意操作。详细用法见 README.md。

@@ -16,7 +16,7 @@ Koris is a distributed key-value store, service registry, and configuration engi
 Build with stable Rust and `protoc`. Start a local node in an empty working directory.
 
 ```sh
-cargo build --locked --bin koris
+cargo build --locked --bin koris --bin korisctl
 target/debug/koris --data-dir ./default.koris --client-addr 127.0.0.1:2379
 ```
 
@@ -36,11 +36,23 @@ Koris is designed for Rust services such as PrivChat gateways and for Kotlin/Nat
 
 The server owns the [wire contract](SPEC.md). Native integration tests exercise certificate rejection, authenticated access, restart recovery, and leader loss in a three-node cluster. Run the Rust suite with `cargo test --locked --workspace --no-fail-fast`.
 
-## Development status
+## Sessions and watches
 
-Today, leases require explicit renewal. Watch requests wait for a batch on a separate connection so a waiting reader cannot block renewals. The HTTP listener exposes health and metrics. Internal Raft peer communication still uses tonic and Protobuf.
+One msgtrans connection carries requests, lease probes, and watch notifications. Use `session.grant` for one registration lease per connection. The server renews the lease after a successful probe. On disconnect, reconnect to the same running node with the same credentials and call `session.resume` within the grace period (3–120 seconds). Replace the single-use resume handle on success. If the node was lost, check the registration and register again. Explicit TTL leases remain available.
 
-Planned work includes opt-in session-bound leases with reconnect grace periods, coalesced notifications for clients that only need the latest state, multiplexed watches and keepalives, a `korisctl` CLI, and an authenticated HTTP/JSON administration API. See the [roadmap](TODO.md).
+Use `watch.subscribe` from snapshot revision R + 1. Choose a zero window for ordered batches, or a window up to one second to receive a single refresh hint for a burst. After a hint, read the current snapshot. On compaction, overflow or connection loss, resynchronize before consuming more changes. Cancel subscriptions with `watch.cancel`.
+
+## Inspect a node
+
+```sh
+target/debug/korisctl status
+target/debug/korisctl members
+target/debug/korisctl leases
+```
+
+Set `KORIS_TOKEN` for authenticated requests. The `login USER` command reads `KORIS_PASSWORD` and prints a sensitive token. Keep it out of logs. For remote access, supply `--addr IP:PORT` and `--pin` with the base64 SHA-256 digest of the server's public key (SPKI).
+
+On a node with authentication enabled, add `--admin-addr 127.0.0.1:2382` to enable a separate read-only HTTP listener. Send a root bearer token to GET `/v1/status`, `/v1/members` or `/v1/leases`. Keep this listener on loopback. Health and metrics remain separate. Internal Raft peer communication still uses tonic and Protobuf. See the [roadmap](TODO.md).
 
 ## Non-goals
 
