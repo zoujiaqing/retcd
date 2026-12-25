@@ -53,7 +53,10 @@ impl Handler {
             }
         }
         match op.as_str() {
-            "session.grant" | "session.resume" => self.attach(sid, &op, body, token).await,
+            "session.grant"
+            | "session.resume"
+            | "session.portable.grant"
+            | "session.portable.resume" => self.attach(sid, &op, body, token).await,
             "lease.revoke" => self.revoke_bound(sid, body, token).await,
             "watch.subscribe" => self.subscribe(sid, body, token).await,
             "watch.cancel" => self.cancel_watch(sid, &body),

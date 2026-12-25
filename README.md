@@ -65,3 +65,9 @@ The server binary is now `koris`. The offline import tool is `koris-migrate`. Wh
 ## License and provenance
 
 Koris is derived from [fastetcd](https://github.com/glennswest/fastetcd). See [LICENSE](LICENSE), [NOTICE](NOTICE), and the [OpenRaft patch notes](vendor/openraft/FASTETCD.md).
+
+## Moving a registration between nodes
+
+For a planned handoff or recovery after leader loss, opt into `session.portable.grant`. The Kotlin adapter exposes this as `registerPortableSession`. Use `resumeSession` on the new leader with the same namespace and authentication token. The handle authorizes handoff even if the old connection is still open. Keep it in memory and replace it after every successful transfer.
+
+Koris uses a lease-bound key under `/koris/v1/sessions/{namespace}/` and a compare-and-swap transaction to select one winner. Restrict writes to trusted registration clients. Each portable renewal also reads the key. Ordinary sessions avoid this cost. Recreate watches after moving and reconcile application state if a reply is lost. A registration lease does not fence business writes.
